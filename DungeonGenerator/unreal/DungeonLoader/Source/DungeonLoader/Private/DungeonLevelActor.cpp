@@ -115,6 +115,7 @@ void ADungeonLevelActor::Rebuild()
 					Thin.Thickness = Thickness;
 					Thin.Height = Height;
 					(*ThinObject)->TryGetStringField(TEXT("fill"), Thin.Fill);
+					(*ThinObject)->TryGetBoolField(TEXT("solid"), Thin.bSolid);
 					Entry.Thin = Thin;
 				}
 				else
@@ -172,6 +173,8 @@ void ADungeonLevelActor::Rebuild()
 			}
 		}
 	}
+
+	AddEnclosedFill(Mapping);
 
 	const TArray<TSharedPtr<FJsonValue>>* Markers = nullptr;
 	if (Level->TryGetArrayField(TEXT("markers"), Markers))
@@ -395,6 +398,103 @@ void ADungeonLevelActor::AddThinWall(int32 X, int32 Y, const FString& Name, cons
 				Component->AddInstance(FTransform(FRotator::ZeroRotator, Location,
 					FVector(Fill->Scale.X * 0.5, Fill->Scale.Y * 0.5, Fill->Scale.Z)));
 			}
+		}
+	}
+}
+
+void ADungeonLevelActor::AddEnclosedFill(const TMap<FString, FMeshEntry>& Mapping)
+{
+	// Quarters outside a thin-wall cell use the first solid entry by name.
+	FString DefaultName;
+	for (const TPair<FString, FMeshEntry>& Pair : Mapping)
+	{
+		if (Pair.Value.Thin.IsSet() && Pair.Value.Thin->bSolid && (DefaultName.IsEmpty() || Pair.Key < DefaultName))
+		{
+			DefaultName = Pair.Key;
+		}
+	}
+	if (DefaultName.IsEmpty())
+	{
+		return;
+	}
+
+	auto ThinAt = [this, &Mapping](FIntPoint Cell) -> const FMeshEntry*
+	{
+		const FMeshEntry* Entry = Mapping.Find(GetTileName(Cell).ToString());
+		return Entry && Entry->Thin.IsSet() ? Entry : nullptr;
+	};
+	auto HasArm = [this, &ThinAt](FIntPoint Cell, FIntPoint Direction)
+	{
+		return ThinAt(Cell) && GetTileName(Cell + Direction) == GetTileName(Cell);
+	};
+
+	// Flood the half-cell grid from the map edge and from every quarter next to a walkable tile;
+	// inside one cell, a wall arm between two quarters blocks the way. What stays unreached is enclosed.
+	const int32 QW = GridSize.X * 2;
+	const int32 QH = GridSize.Y * 2;
+	TArray<bool> Reached;
+	Reached.Init(false, QW * QH);
+	TArray<FIntPoint> Stack;
+	for (int32 QY = 0; QY < QH; ++QY)
+	{
+		for (int32 QX = 0; QX < QW; ++QX)
+		{
+			const FIntPoint Cell(QX / 2, QY / 2);
+			const int32 SX = QX % 2 ? 1 : -1;
+			const int32 SY = QY % 2 ? 1 : -1;
+			const bool bOpen = IsWalkable(Cell) || IsWalkable(Cell + FIntPoint(SX, 0)) || IsWalkable(Cell + FIntPoint(0, SY)) || IsWalkable(Cell + FIntPoint(SX, SY));
+			if (bOpen || QX == 0 || QY == 0 || QX == QW - 1 || QY == QH - 1)
+			{
+				Reached[QY * QW + QX] = true;
+				Stack.Add(FIntPoint(QX, QY));
+			}
+		}
+	}
+	const FIntPoint Steps[] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+	while (Stack.Num() > 0)
+	{
+		const FIntPoint Q = Stack.Pop(EAllowShrinking::No);
+		const FIntPoint Cell(Q.X / 2, Q.Y / 2);
+		for (const FIntPoint& Step : Steps)
+		{
+			const FIntPoint N = Q + Step;
+			if (N.X < 0 || N.Y < 0 || N.X >= QW || N.Y >= QH || Reached[N.Y * QW + N.X])
+			{
+				continue;
+			}
+			if (N.X / 2 == Cell.X && N.Y / 2 == Cell.Y)
+			{
+				const FIntPoint Arm = Step.X != 0 ? FIntPoint(0, Q.Y % 2 ? 1 : -1) : FIntPoint(Q.X % 2 ? 1 : -1, 0);
+				if (HasArm(Cell, Arm))
+				{
+					continue;
+				}
+			}
+			Reached[N.Y * QW + N.X] = true;
+			Stack.Add(N);
+		}
+	}
+
+	const double Half = CellSize * 0.5;
+	for (int32 QY = 0; QY < QH; ++QY)
+	{
+		for (int32 QX = 0; QX < QW; ++QX)
+		{
+			if (Reached[QY * QW + QX])
+			{
+				continue;
+			}
+			const FIntPoint Cell(QX / 2, QY / 2);
+			const FMeshEntry* Own = ThinAt(Cell);
+			if (Own && !Own->Thin->bSolid)
+			{
+				continue;
+			}
+			const FString Name = Own ? GetTileName(Cell).ToString() : DefaultName;
+			const FMeshEntry& Entry = Own ? *Own : Mapping[DefaultName];
+			const float Height = Entry.Thin->Height;
+			AddBox(Name, Entry, FVector(Cell.X * CellSize + (QX % 2 + 0.5) * Half, Cell.Y * CellSize + (QY % 2 + 0.5) * Half, Height * 0.5),
+				FVector(Half, Half, Height));
 		}
 	}
 }

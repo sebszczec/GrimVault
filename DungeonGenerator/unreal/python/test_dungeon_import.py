@@ -5,7 +5,7 @@
 
 import unittest
 
-from dungeon_import import CELL_SIZE, MeshEntry, load_mapping, plan_placements, plan_thin_wall, player_start
+from dungeon_import import CELL_SIZE, MeshEntry, load_mapping, plan_enclosed_fill, plan_placements, plan_thin_wall, player_start
 
 MAPPING = {
     "floor": "/Game/Dungeon/SM_Floor.SM_Floor",
@@ -185,6 +185,48 @@ class ThinWallTest(unittest.TestCase):
             load_mapping({"wall": {"mesh": CUBE, "thin": {"thickness": 40}}})
         with self.assertRaises(ValueError):
             load_mapping({"wall": {"mesh": CUBE, "thin": {"thickness": 40, "height": 250, "fill": "floor"}}})
+        with self.assertRaises(ValueError):
+            load_mapping({"wall": {"mesh": CUBE, "thin": {"thickness": 40, "height": 250, "solid": "yes"}}})
+
+
+SOLID_MAPPING = {
+    "floor": THIN_MAPPING["floor"],
+    "wall": {"mesh": CUBE, "thin": {"thickness": 40, "height": 250, "fill": "floor", "solid": True}},
+}
+
+
+class EnclosedFillTest(unittest.TestCase):
+    def quarters(self, rows: list[str], mapping: dict = SOLID_MAPPING):
+        return sorted((p.x, p.y) for p in plan_enclosed_fill(thin_level(rows), load_mapping(mapping)))
+
+    def test_void_inside_a_wall_ring_is_filled(self):
+        rows = ["     ", " ### ", " # # ", " ### ", "     "]
+        filled = self.quarters(rows)
+        self.assertEqual(len(filled), 4 + 4 * 2 + 4 * 1)  # void cell, inner halves of sides, inner corners
+        self.assertIn((450.0, 450.0), filled)
+        self.assertIn((550.0, 550.0), filled)
+        self.assertNotIn((250.0, 250.0), filled)  # outer quarter of a corner stays empty
+
+    def test_block_between_corridors_is_filled_and_sized(self):
+        rows = ["#####", "#...#", "#####", "#####", "#...#", "#####"]
+        pieces = plan_enclosed_fill(thin_level(rows), load_mapping(SOLID_MAPPING))
+        # Rows 2 and 3 face each other: row 2's lower half and row 3's upper half, between the
+        # centre lines of the outer columns (inner half of x = 0 to inner half of x = 4).
+        self.assertEqual(sorted({p.y for p in pieces}), [550.0, 650.0])
+        self.assertEqual(min(p.x for p in pieces), 150.0)
+        self.assertEqual(max(p.x for p in pieces), 850.0)
+        self.assertEqual((pieces[0].kind, pieces[0].z, pieces[0].size), ("wall", 125.0, (100.0, 100.0, 250.0)))
+
+    def test_open_room_and_outer_void_are_not_filled(self):
+        self.assertEqual(self.quarters(["     ", " ### ", " #.# ", " ### ", "     "]), [])
+
+    def test_needs_solid(self):
+        self.assertEqual(self.quarters([" ### ", " # # ", " ### "], THIN_MAPPING), [])
+
+    def test_plan_placements_includes_fill(self):
+        level = thin_level(["#####", "#   #", "#####"])
+        sizes = [p.size for p in plan_placements(level, load_mapping(SOLID_MAPPING))]
+        self.assertIn((100.0, 100.0, 250.0), sizes)
 
 
 if __name__ == "__main__":

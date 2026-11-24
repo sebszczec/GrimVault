@@ -82,6 +82,8 @@ private:
 		float Height = 250.0f;
 		/** Mapping name placed on the quarters of the cell that touch walkable tiles. Empty for none. */
 		FString Fill;
+		/** Also fill the areas the walls close off from the map edge and walkable tiles. */
+		bool bSolid = false;
 	};
 
 	/** One mapping value: the mesh and how to place it relative to its cell point. */
@@ -107,6 +109,8 @@ private:
 	void AddBox(const FString& Name, const FMeshEntry& Entry, const FVector& Centre, const FVector& Size);
 	/** Post, arms and fill for one thin-wall cell. Same pieces as plan_thin_wall in unreal/python. */
 	void AddThinWall(int32 X, int32 Y, const FString& Name, const FMeshEntry& Entry, const TMap<FString, FMeshEntry>& Mapping);
+	/** Full-height blocks on the quarter cells that solid thin walls close off. Same pieces as plan_enclosed_fill in unreal/python. */
+	void AddEnclosedFill(const TMap<FString, FMeshEntry>& Mapping);
 	/**
 	 * Spawns the entry's actor at the cell centre, attached to this actor. Its X axis runs along
 	 * the blocked sides: yaw 0 when the cells at X-1 and X+1 are not walkable, else 90.

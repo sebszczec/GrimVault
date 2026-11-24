@@ -37,6 +37,7 @@ class ThinWall:
     thickness: float
     height: float
     fill: str | None = None  # mapping name placed on the parts of the cell next to walkable tiles
+    solid: bool = False  # also fill areas the walls close off from the map edge and walkable tiles
 
 
 @dataclass(frozen=True)
@@ -80,7 +81,7 @@ def _vec3(name: str, field: str, value, default: Vec3 | None) -> Vec3 | None:
 def load_mapping(data: dict) -> dict[str, MeshEntry]:
     """Checks the mapping. A value is an asset path string, or an object with "mesh" and
     optional "scale", "offset", "color" ([x, y, z] each), "material" (asset path) and
-    "thin" ({"thickness", "height", "fill"?}; scale and offset are then not used for that tile).
+    "thin" ({"thickness", "height", "fill"?, "solid"?}; scale and offset are then not used for that tile).
     "actor" (a class spawned per tile) is used only by the C++ loader and is ignored here."""
     mapping: dict[str, MeshEntry] = {}
     for name, value in data.items():
@@ -123,7 +124,10 @@ def _thin(name: str, value) -> ThinWall | None:
     fill = value.get("fill")
     if fill is not None and not isinstance(fill, str):
         raise ValueError(f'mapping "{name}" thin "fill" must be a mapping name, got {fill!r}')
-    return ThinWall(numbers["thickness"], numbers["height"], fill)
+    solid = value.get("solid", False)
+    if not isinstance(solid, bool):
+        raise ValueError(f'mapping "{name}" thin "solid" must be true or false, got {solid!r}')
+    return ThinWall(numbers["thickness"], numbers["height"], fill, solid)
 
 
 def plan_thin_wall(
@@ -179,6 +183,80 @@ def plan_thin_wall(
     return pieces
 
 
+def plan_enclosed_fill(level: dict, mapping: dict[str, MeshEntry], cell_size: float = CELL_SIZE) -> list[Placement]:
+    """Full-height blocks on the quarter cells that thin walls close off: those not reachable from
+    the map edge or a walkable tile without crossing a wall arm. Only for "solid" thin entries.
+
+    A quarter of a thin-wall cell uses that cell's entry (none unless it is solid); any other
+    quarter uses the first solid entry by name."""
+    solid = sorted(name for name, entry in mapping.items() if entry.thin is not None and entry.thin.solid)
+    if not solid:
+        return []
+    width, height = level["width"], level["height"]
+    tiles = level["tiles"]
+    half = cell_size / 2
+
+    def tile_at(cx: int, cy: int) -> str:
+        return tiles[cy * width + cx] if 0 <= cx < width and 0 <= cy < height else "void"
+
+    def thin_at(cx: int, cy: int) -> MeshEntry | None:
+        entry = mapping.get(tile_at(cx, cy))
+        return entry if entry is not None and entry.thin is not None else None
+
+    def arm(cx: int, cy: int, dx: int, dy: int) -> bool:
+        return thin_at(cx, cy) is not None and tile_at(cx + dx, cy + dy) == tile_at(cx, cy)
+
+    def is_open(qx: int, qy: int) -> bool:
+        cx, cy = qx // 2, qy // 2
+        sx, sy = (1 if qx % 2 else -1), (1 if qy % 2 else -1)
+        return any(t in WALKABLE_TILES for t in (tile_at(cx, cy), tile_at(cx + sx, cy), tile_at(cx, cy + sy), tile_at(cx + sx, cy + sy)))
+
+    qw, qh = width * 2, height * 2
+    reached = [[False] * qw for _ in range(qh)]
+    stack = []
+    for qy in range(qh):
+        for qx in range(qw):
+            if qx in (0, qw - 1) or qy in (0, qh - 1) or is_open(qx, qy):
+                reached[qy][qx] = True
+                stack.append((qx, qy))
+    while stack:
+        qx, qy = stack.pop()
+        for nx, ny in ((qx + 1, qy), (qx - 1, qy), (qx, qy + 1), (qx, qy - 1)):
+            if not (0 <= nx < qw and 0 <= ny < qh) or reached[ny][nx]:
+                continue
+            # Inside one cell, the arm running between the two quarters blocks the way.
+            if nx // 2 == qx // 2 and ny == qy and arm(qx // 2, qy // 2, 0, 1 if qy % 2 else -1):
+                continue
+            if ny // 2 == qy // 2 and nx == qx and arm(qx // 2, qy // 2, 1 if qx % 2 else -1, 0):
+                continue
+            reached[ny][nx] = True
+            stack.append((nx, ny))
+
+    pieces = []
+    for qy in range(qh):
+        for qx in range(qw):
+            if reached[qy][qx]:
+                continue
+            cx, cy = qx // 2, qy // 2
+            own = thin_at(cx, cy)
+            if own is not None and not own.thin.solid:
+                continue
+            kind = tile_at(cx, cy) if own is not None else solid[0]
+            entry = mapping[kind]
+            pieces.append(
+                Placement(
+                    kind,
+                    cx * cell_size + (qx % 2 + 0.5) * half,
+                    cy * cell_size + (qy % 2 + 0.5) * half,
+                    entry.mesh,
+                    z=entry.thin.height / 2,
+                    material=entry.material,
+                    size=(half, half, entry.thin.height),
+                )
+            )
+    return pieces
+
+
 def _place(kind: str, x: float, y: float, entry: MeshEntry) -> Placement:
     dx, dy, dz = entry.offset
     return Placement(kind, x + dx, y + dy, entry.mesh, entry.scale, dz, entry.material)
@@ -197,6 +275,7 @@ def plan_placements(level: dict, mapping: dict[str, MeshEntry], cell_size: float
             placements.extend(plan_thin_wall(level, index % width, index // width, entry, mapping, cell_size))
             continue
         placements.append(_place(tile, (index % width) * cell_size, (index // width) * cell_size, entry))
+    placements.extend(plan_enclosed_fill(level, mapping, cell_size))
 
     for marker in level["markers"]:
         if marker["kind"] == "player_start":
