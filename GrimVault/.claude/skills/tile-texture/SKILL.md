@@ -43,8 +43,8 @@ Per tile:
   Exclude windows, arches, niches, statues, torches and banners (those are props). The user must
   check that mortar courses meet at the left/right edges, since a misaligned course shows as a
   step every repeat.
-- **Wall top:** a top-down view of broken capstones and rubble, slightly darker than the floor
-  (caps are very visible from the high camera).
+- **Wall top:** a top-down view of broken capstones and rubble, lighter and warmer than the floor
+  (worn limestone), so the wall outline reads from the high camera.
 
 For each image, ask the generator in the same chat for a **height map** of that exact
 image: "grayscale height map, joints/gaps black, block faces white, no colour, same framing".
@@ -89,6 +89,11 @@ Use **Bash**, not PowerShell (PowerShell mangles the `-script=` argument):
 - It creates the master and the instance only if missing, and points the instance at the set.
   Existing instance tuning is kept.
 - `--rebuild` recreates the master (resets master defaults only).
+- `--tint R,G,B` sets the instance's `Color`; for walls, `--face-tint` / `--top-tint` set
+  `FaceTint` / `TopTint`. If you leave one out, the instance keeps its current value.
+- `.uasset` files are LFS `lockable`, and with no remote `git lfs lock` can't run, so they check
+  out read-only and saves fail with "Cannot remove … as it is read only". First run
+  `chmod u+w` on the assets you rebuild.
 - Script output reaches stdout only via `log_warning` plus `-FullStdOutLogOutput`.
 - The commandlet **does not compile shaders**: `get_statistics` returns 0 even for working
   materials. Custom-node HLSL errors only show when the user opens the editor, so ask them to
@@ -101,6 +106,7 @@ Masters:
   height map (`HeightRatio` 0.04, `MinSteps`/`MaxSteps`).
 - **Wall:** a face texture on the sides (`FaceWorldSize` 400, world XZ or YZ by face direction,
   courses continuous across pieces) and a top texture on the caps (`TopWorldSize` 300). No parallax.
+  `FaceTint` (1.15, 1.08, 0.95) and `TopTint` (1.35, 1.25, 1.05) lift the wall above the floor.
 
 ## 4. Hook into the level
 
@@ -116,6 +122,23 @@ automatically.
 One tile name maps to one material, so mixing variants per cell needs loader support
 (`DungeonGenerator/unreal/DungeonLoader`), which doesn't exist yet.
 
+## Doors
+
+The door is an actor (`Source/GrimVault/GrimVaultDoor`), not a tile mesh. Its art lives in
+`Dungeon/Art/<Theme>/Door/`, built from three images: the closed double door (both leaves in one
+image, cropped to the wood, with no frame), the lintel block, and a tiling edge-grain texture. Each image also has
+a height map. Crop backgrounds or margins off first (keep the crops in the scratchpad), then run
+`make_pbr.py` with the names `T_<Theme>_Door_Plain_01_{Leaf,Lintel,Edge}`. If a height map
+doesn't match its image (different framing or plank count), leave out `--height` and use a lower
+`--normal-strength` (3). Cathedral's leaf set was made that way. Import with:
+```
+... -script=.../scripts/ue_build_door.py --theme <Theme> [--rebuild]
+```
+This creates `M_<Theme>_Door` (mesh UVs; ±Y faces get the Front texture and the other faces get
+the Side texture) plus `MI_<Theme>_Door_LeafLeft`/`_LeafRight` (UOffset 0 / 0.5 of the shared door
+image) and `_Lintel` (wall Top texture on its top). In `mapping.json`, the `door` entry is a floor
+slab with `"actor": "/Script/GrimVault.GrimVaultDoor"`.
+
 ## Known problems
 
 | Symptom | Cause / fix |
@@ -123,6 +146,7 @@ One tile name maps to one material, so mixing variants per cell needs loader sup
 | Grey checker tile | Material lacks `used_with_instanced_static_meshes` (log: "missing usage flag InstancedStaticMeshes"). The build script sets it; any hand-made tile material needs it too. |
 | Tiles blurry on first Play, sharp after zooming in or on later plays | Texture streaming: world-aligned UVs fool the streamer's mesh-UV estimate, and tiles spawn at runtime. The build script sets `never_stream` on every tile texture; textures added by hand need it too. |
 | Floor looks like fine gravel | Texture squeezed into one 2 m tile. Use world-aligned UVs and raise `TextureWorldSize`. |
+| Walls blend into the floor | Value contrast. The source albedos are all ~60 luminance, so use the floor instance's `Color` ~(0.7, 0.68, 0.78) and the wall's `TopTint` ~1.3 / `FaceTint` ~1.1. |
 | Floor looks flat | Raise `HeightRatio` (0.06–0.1). It is relatively weaker when `TextureWorldSize` is large. |
 | Gaps look like they float above the stones as the camera moves | Floor parallax direction doesn't match the cube's tangents. Flip V in the `WorldXY_UV` custom node (`float2(P.x, -P.y)`) and the normal's `-T.y`. |
 | Lighting on bumps looks inverted on some wall sides | Check the sign conventions in the `WallNormalWS` custom node. |

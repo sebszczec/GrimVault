@@ -18,6 +18,8 @@ class UStaticMesh;
  * /Engine/BasicShapes/BasicShapeMaterial)
  *   { "wall": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [2, 2, 3], "offset": [100, 100, 150],
  *               "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.3, 0.3, 0.3] } }
+ * An object may also name an actor class to spawn on each tile, turned to face the passage
+ * (see SpawnTileActor), e.g. a door with moving parts: "actor": "/Script/GrimVault.GrimVaultDoor".
  * Names missing from the mapping are skipped. The same mapping file is used by
  * the Python importer in unreal/python.
  */
@@ -91,6 +93,8 @@ private:
 		FString MaterialPath;
 		TOptional<FLinearColor> Color;
 		TOptional<FThinWall> Thin;
+		/** Class path of an actor spawned on each tile. Empty for none. */
+		FString ActorClass;
 	};
 
 	void ClearComponents();
@@ -103,6 +107,12 @@ private:
 	void AddBox(const FString& Name, const FMeshEntry& Entry, const FVector& Centre, const FVector& Size);
 	/** Post, arms and fill for one thin-wall cell. Same pieces as plan_thin_wall in unreal/python. */
 	void AddThinWall(int32 X, int32 Y, const FString& Name, const FMeshEntry& Entry, const TMap<FString, FMeshEntry>& Mapping);
+	/**
+	 * Spawns the entry's actor at the cell centre, attached to this actor. Its X axis runs along
+	 * the blocked sides: yaw 0 when the cells at X-1 and X+1 are not walkable, else 90.
+	 * The actor is transient, so it is never saved with the map and Rebuild replaces it.
+	 */
+	void SpawnTileActor(int32 X, int32 Y, const FMeshEntry& Entry);
 
 	/** Tile names from the last Rebuild, row-major. */
 	TArray<FName> Tiles;
@@ -113,6 +123,9 @@ private:
 
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UStaticMesh>> LoadedMeshes;
+
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UClass>> LoadedActorClasses;
 
 	FVector PlayerStartLocation = FVector::ZeroVector;
 	bool bHasPlayerStart = false;

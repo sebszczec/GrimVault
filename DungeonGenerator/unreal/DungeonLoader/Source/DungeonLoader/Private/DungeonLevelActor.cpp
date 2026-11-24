@@ -3,6 +3,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -96,6 +97,7 @@ void ADungeonLevelActor::Rebuild()
 			TryGetVector(**Object, TEXT("scale"), Entry.Scale);
 			TryGetVector(**Object, TEXT("offset"), Entry.Offset);
 			(*Object)->TryGetStringField(TEXT("material"), Entry.MaterialPath);
+			(*Object)->TryGetStringField(TEXT("actor"), Entry.ActorClass);
 			FVector Color;
 			if (TryGetVector(**Object, TEXT("color"), Color))
 			{
@@ -164,6 +166,10 @@ void ADungeonLevelActor::Rebuild()
 			{
 				AddInstance(TileName, *Entry, FVector(X * CellSize, Y * CellSize, 0.0f));
 			}
+			if (!Entry->ActorClass.IsEmpty())
+			{
+				SpawnTileActor(X, Y, *Entry);
+			}
 		}
 	}
 
@@ -213,6 +219,18 @@ void ADungeonLevelActor::ClearComponents()
 		}
 	}
 	MeshComponents.Empty();
+
+	// Tile actors are transient: after a map reload they are gone, so destroying the attached
+	// transient actors is enough to clear them in every case.
+	TArray<AActor*> Attached;
+	GetAttachedActors(Attached);
+	for (AActor* Actor : Attached)
+	{
+		if (Actor && Actor->HasAnyFlags(RF_Transient))
+		{
+			Actor->Destroy();
+		}
+	}
 }
 
 UStaticMesh* ADungeonLevelActor::LoadMesh(const FString& AssetPath)
@@ -272,6 +290,39 @@ UInstancedStaticMeshComponent* ADungeonLevelActor::GetComponent(const FString& N
 		MeshComponents.Add(Name, Component);
 	}
 	return Component;
+}
+
+void ADungeonLevelActor::SpawnTileActor(int32 X, int32 Y, const FMeshEntry& Entry)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	TObjectPtr<UClass>* Class = LoadedActorClasses.Find(Entry.ActorClass);
+	if (!Class)
+	{
+		Class = &LoadedActorClasses.Add(Entry.ActorClass, LoadClass<AActor>(nullptr, *Entry.ActorClass));
+		if (!*Class)
+		{
+			UE_LOG(LogDungeonLoader, Warning, TEXT("Actor class not found: %s"), *Entry.ActorClass);
+		}
+	}
+	if (!*Class)
+	{
+		return;
+	}
+
+	const bool bBlockedAlongX = !IsWalkable(FIntPoint(X - 1, Y)) && !IsWalkable(FIntPoint(X + 1, Y));
+	const FTransform Local(FRotator(0.0, bBlockedAlongX ? 0.0 : 90.0, 0.0), FVector((X + 0.5) * CellSize, (Y + 0.5) * CellSize, 0.0));
+	FActorSpawnParameters Params;
+	Params.Owner = this;
+	Params.ObjectFlags |= RF_Transient;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AActor* Actor = World->SpawnActor<AActor>(Class->Get(), Local * GetActorTransform(), Params))
+	{
+		Actor->AttachToActor(this, FAttachmentTransformRules::KeepWorldTransform);
+	}
 }
 
 void ADungeonLevelActor::AddInstance(const FString& Name, const FMeshEntry& Entry, const FVector& Location)

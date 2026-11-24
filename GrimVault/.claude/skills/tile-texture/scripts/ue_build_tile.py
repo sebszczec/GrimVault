@@ -26,6 +26,10 @@ parser.add_argument("--tile", required=True)
 parser.add_argument("--variant", required=True)
 parser.add_argument("--index", default="01")
 parser.add_argument("--rebuild", action="store_true")
+# Optional instance tints as "R,G,B" (omitted = keep the instance's current value).
+parser.add_argument("--tint", help="overall Color tint")
+parser.add_argument("--face-tint", help="wall only: FaceTint")
+parser.add_argument("--top-tint", help="wall only: TopTint")
 args = parser.parse_args(sys.argv[1:])
 
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
@@ -89,6 +93,13 @@ def scalar(mat, param, value, x, y):
     node = lib.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, x, y)
     node.set_editor_property("parameter_name", param)
     node.set_editor_property("default_value", value)
+    return node
+
+
+def vector(mat, param, rgb, x, y):
+    node = lib.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, x, y)
+    node.set_editor_property("parameter_name", param)
+    node.set_editor_property("default_value", unreal.LinearColor(*rgb, 1))
     return node
 
 
@@ -224,7 +235,16 @@ def build_wall_master():
         "else n = float3(FaceN.x, sign(N.y) * FaceN.z, FaceN.y);",
         "return normalize(n);",
     ]), [("FaceN", face["N"], "RGB"), ("TopN", top["N"], "RGB"), ("N", vnormal, "")], FLOAT3, -750, 0)
-    finish(mat, (pick("D", "RGB", -500), ""), normal_ws, (pick("R", "R", 300), ""), (pick("AO", "R", 500), ""))
+    # Value contrast against the floor (art_cathedral.md): faces mid, caps lightest so the wall
+    # outline reads from the high camera.
+    tint = lib.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -750, -800)
+    lib.connect_material_expressions(vector(mat, "FaceTint", (1.15, 1.08, 0.95), -1000, -1000), "", tint, "A")
+    lib.connect_material_expressions(vector(mat, "TopTint", (1.35, 1.25, 1.05), -1000, -1150), "", tint, "B")
+    lib.connect_material_expressions(is_top, "", tint, "Alpha")
+    base = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, -600)
+    lib.connect_material_expressions(pick("D", "RGB", -500), "", base, "A")
+    lib.connect_material_expressions(tint, "", base, "B")
+    finish(mat, (base, ""), normal_ws, (pick("R", "R", 300), ""), (pick("AO", "R", 500), ""))
     return mat
 
 
@@ -248,6 +268,10 @@ for (part, suffix), tex in textures.items():
     if args.kind == "wall" and suffix == "H":
         continue  # walls have no parallax; the height map only feeds make_pbr's normal/AO
     lib.set_material_instance_texture_parameter_value(mi, part + MAPS[suffix][2], tex)
+for param, value in [("Color", args.tint), ("FaceTint", args.face_tint), ("TopTint", args.top_tint)]:
+    if value:
+        rgb = [float(c) for c in value.split(",")]
+        lib.set_material_instance_vector_parameter_value(mi, param, unreal.LinearColor(*rgb, 1))
 eal.save_loaded_asset(mi)
 
 unreal.log_warning(f"TILE_BUILD_OK {instance_path}.{INSTANCE}")

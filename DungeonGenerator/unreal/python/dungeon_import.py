@@ -80,7 +80,8 @@ def _vec3(name: str, field: str, value, default: Vec3 | None) -> Vec3 | None:
 def load_mapping(data: dict) -> dict[str, MeshEntry]:
     """Checks the mapping. A value is an asset path string, or an object with "mesh" and
     optional "scale", "offset", "color" ([x, y, z] each), "material" (asset path) and
-    "thin" ({"thickness", "height", "fill"?}; scale and offset are then not used for that tile)."""
+    "thin" ({"thickness", "height", "fill"?}; scale and offset are then not used for that tile).
+    "actor" (a class spawned per tile) is used only by the C++ loader and is ignored here."""
     mapping: dict[str, MeshEntry] = {}
     for name, value in data.items():
         if isinstance(value, dict):
