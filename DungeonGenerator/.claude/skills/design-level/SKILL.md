@@ -18,7 +18,7 @@ restart of the server before the tools pick them up.
 
 1. **Pick the settings.** Ask only if they matter. `generate_level` requires `width`
    and `height` (16-256 each) and `seed` (0 or more); 64x48 is a good size if the user
-   gives none (the CLI's default is 60x40). Optional settings: theme (`cathedral` (default), `catacombs`,
+   gives none (the CLI's default is 80x56). Optional settings: theme (`cathedral` (default), `catacombs`,
    `caves`, `hell`), depth (1-30, default 1), algorithm (`rooms` (default), `bsp`, `cave`).
    Call `list_themes` if the user asks what exists. Prefab `maxDepth` is left out when a
    prefab has no upper limit.

@@ -8,8 +8,8 @@ export const CARDINAL_DIRS = [
 ] as const;
 
 /**
- * Shortest 4-connected path through void or floor cells that are not blocked.
- * `from` and `to` are always allowed, even if they are blocked or not yet carved.
+ * Shortest 4-connected path through void or floor cells that are not blocked, never on the
+ * map border (walls go there). `from` and `to` are always allowed, even if they are blocked or not yet carved.
  * Returns cell indices from start to goal, or null when no path exists.
  */
 export function findPath(
@@ -35,6 +35,7 @@ export function findPath(
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
       const n = ny * width + nx;
+      if (n !== goal && (nx === 0 || ny === 0 || nx === width - 1 || ny === height - 1)) continue;
       if (prev[n] !== -2) continue;
       if (n !== goal && (blocked[n] || (tiles[n] !== TILE.Void && tiles[n] !== TILE.Floor))) continue;
       prev[n] = idx;

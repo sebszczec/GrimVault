@@ -14,7 +14,7 @@ pnpm editor         # GUI editor at http://localhost:5173
 ```
 
 CLI: `node packages/cli/dist/cli.js gen --width 60 --height 40 --seed 42 [--algorithm rooms|bsp|cave] [--theme catacombs --depth 5 --out levels/x.level.json]`
-(defaults: 60x40, seed 1, `rooms`, `cathedral`, depth 1; `--out` creates missing folders).
+(defaults: 80x56, seed 1, `rooms`, `cathedral`, depth 1; `--out` creates missing folders).
 
 Desktop app (needs Rust and the MSVC build tools): `pnpm desktop` (dev), `pnpm desktop:build` (debug exe),
 `pnpm desktop:release` (release exe), `pnpm --filter @dungeon/desktop bundle` (installer).
@@ -28,6 +28,10 @@ and fail with `Cannot find module`. If you must use Bash, call `node_modules/.bi
 - `packages/core` — pure generator, validator, editing rules, JSON read/write. No DOM or Node APIs.
   Generators: `rooms` (rooms joined by corridors), `bsp` (binary-split rooms), `cave` (cellular automaton).
   They share `generators/common.ts`, which places prefabs, doors, walls, stairs and spawns.
+  `widenPassages` makes every corridor and cave passage at least 3 cells wide (it never opens
+  `blocked` cells: room and prefab outlines). Room entrances are 3-cell archways (2/3) or single doors.
+  Rooms and prefabs keep 3 cells from each other and from the map border, so wide corridors fit
+  past them; `findPath` never routes along the border.
 - `packages/cli` — `dungeon gen | render | validate`.
 - `packages/mcp` — MCP server (stdio). Tools listed below.
 - `apps/editor` — React + Canvas GUI. Shares the core library.

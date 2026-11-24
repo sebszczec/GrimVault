@@ -85,7 +85,7 @@ node packages/cli/dist/cli.js validate levels/crypt.level.json
 ```
 
 - `gen` prints an ASCII map, or writes a `.level.json` file when `--out` is given (missing
-  folders are created). Without options it makes a 60 x 40 `rooms` level from seed 1.
+  folders are created). Without options it makes an 80 x 56 `rooms` level from seed 1.
 - `--algorithm` is `rooms` (default), `bsp` or `cave`.
 - `--theme` is `cathedral` (default), `catacombs`, `caves` or `hell`; other names are rejected.
   `--depth` is 1 to 30.
@@ -146,8 +146,12 @@ The validator does not check that stairs and the player start are unique.
 ## Generators
 
 All three generators are deterministic: the same seed and settings give the same level.
-Each one builds the open ground and then runs the same finishing steps: prefabs, doors,
-walls, stairs and spawns.
+Each one builds the open ground and then runs the same finishing steps: prefabs, passage
+widening, walls, stairs, spawns and torches.
+
+Levels are built for fighting crowds: every corridor and cave passage is at least 3 cells
+(6 m) wide, rooms are 7-14 cells per side, and room entrances are mostly 3-cell open
+archways, with about one in three a single door as a chokepoint. Prefab entrances stay 1 cell wide.
 
 | Layout | How it works |
 |---|---|

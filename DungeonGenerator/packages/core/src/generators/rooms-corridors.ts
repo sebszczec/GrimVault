@@ -11,8 +11,9 @@ export interface RoomsCorridorsParams extends CommonParams {
 
 const DEFAULTS = {
   roomAttempts: 60,
-  minRoomSize: 4,
-  maxRoomSize: 9,
+  // Sizes include the outline, so interiors are 5-12 cells: room to fight a horde.
+  minRoomSize: 7,
+  maxRoomSize: 14,
 } as const;
 
 /**
@@ -64,13 +65,14 @@ function placeRooms(
   for (let attempt = 0; attempt < attempts; attempt++) {
     const w = rng.int(minSize, maxSize);
     const h = rng.int(minSize, maxSize);
-    const maxX = width - w - 2;
-    const maxY = height - h - 2;
-    if (maxX < 1 || maxY < 1) continue;
+    // 3 free tiles inside the map border too, so corridors can pass a room there at full width.
+    const maxX = width - w - 4;
+    const maxY = height - h - 4;
+    if (maxX < 4 || maxY < 4) continue;
 
-    const candidate: Rect = { x: rng.int(1, maxX), y: rng.int(1, maxY), w, h };
-    // Keep a 2-tile margin so walls never merge two rooms.
-    if (!rooms.some((r) => overlapsWithMargin(r, candidate, 2))) rooms.push(candidate);
+    const candidate: Rect = { x: rng.int(4, maxX), y: rng.int(4, maxY), w, h };
+    // Keep 3 tiles between rooms, so a 3-wide corridor fits between two room outlines.
+    if (!rooms.some((r) => overlapsWithMargin(r, candidate, 3))) rooms.push(candidate);
   }
   return rooms;
 }

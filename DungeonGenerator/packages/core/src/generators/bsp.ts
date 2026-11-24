@@ -14,9 +14,11 @@ export interface BspParams extends CommonParams {
 
 const DEFAULTS = {
   splitDepth: 4,
-  minLeafSize: 10,
-  minRoomSize: 4,
-  roomMargin: 1,
+  minLeafSize: 12,
+  // Includes the outline, so interiors are at least 5 cells.
+  minRoomSize: 7,
+  // Rooms in neighbouring leaves end up at least 4 tiles apart, so a 3-wide corridor fits between them.
+  roomMargin: 2,
 } as const;
 
 /**
@@ -36,14 +38,15 @@ export function generateBsp(params: BspParams): Level {
     throw new Error(`bsp: minLeafSize ${minLeaf} is too small for rooms of ${minRoom} with margin ${margin}`);
   }
 
-  if (width - 2 < minRoom + 2 * margin || height - 2 < minRoom + 2 * margin) {
+  // Leaves start 2 tiles in, so with the room margin corridors can pass rooms at the map edge.
+  if (width - 4 < minRoom + 2 * margin || height - 4 < minRoom + 2 * margin) {
     throw new Error(`bsp: ${width}x${height} is too small for a room`);
   }
 
   const rng = createRng(seed);
   const level = createEmptyLevel(width, height, { name: params.name, theme, depth, seed });
 
-  const leaves = splitRegion(rng, { x: 1, y: 1, w: width - 2, h: height - 2 }, splitDepth, minLeaf);
+  const leaves = splitRegion(rng, { x: 2, y: 2, w: width - 4, h: height - 4 }, splitDepth, minLeaf);
   level.rooms = leaves.map((leaf) => placeRoomIn(rng, leaf, margin, minRoom));
   const { blocked, doorways } = joinRooms(level, rng);
 

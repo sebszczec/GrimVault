@@ -61,6 +61,7 @@ export function finishLevel(level: Level, options: FinishOptions): void {
   });
   const targets = options.prefabTargets ?? anchors;
   placePrefabs(level, options.blocked, options.rng, targets, options.prefabAttempts, options.maxPrefabs);
+  widenPassages(level, options.blocked);
   addWalls(level);
   placeStairs(level, anchors);
   placeSpawns(level, options.zones, options.rng);
@@ -272,10 +273,14 @@ function sideToward(from: Rect, to: Rect): Side {
   return to.y > from.y ? "bottom" : "top";
 }
 
+/** Share of new room entrances that are 3-cell archways; the rest are single doors (chokepoints). */
+const ARCHWAY_CHANCE = 2 / 3;
+
 /**
- * Cuts a door into the middle of one side of a room, never at a corner. The door
- * is kept off the cells next to another door, so every door keeps wall on both
- * sides. A door already on that side is reused, as two corridors may share one.
+ * Cuts an entrance into one side of a room, never at a corner: a 3-cell open archway or
+ * a single door. A new entrance keeps two cells of wall from any other on that side, so
+ * every door has wall on both sides. An entrance already on that side is reused, as two
+ * corridors may share one.
  */
 function placeDoor(level: Level, room: Rect, side: Side, rng: Rng): { door: Point; outside: Point } {
   const vertical = side === "left" || side === "right";
@@ -285,20 +290,92 @@ function placeDoor(level: Level, room: Rect, side: Side, rng: Rng): { door: Poin
   const first = (vertical ? room.y : room.x) + 1;
   const last = (vertical ? room.y + room.h : room.x + room.w) - 2;
   const at = (p: number): Point => (vertical ? { x: fixed, y: p } : { x: p, y: fixed });
+  // Outline cells are void until an entrance is cut, so anything else there is an entrance.
+  const isOpening = (p: number): boolean => {
+    const tile = getTile(level, at(p).x, at(p).y);
+    return tile === TILE.Door || tile === TILE.Floor;
+  };
+  const clear = (p: number): boolean => {
+    for (let q = p - 2; q <= p + 2; q++) if (isOpening(q)) return false;
+    return true;
+  };
 
-  const usable: number[] = [];
-  for (let p = first; p <= last; p++) {
-    const door = getTile(level, at(p).x, at(p).y) === TILE.Door;
-    const beside = [at(p - 1), at(p + 1)].some((c) => getTile(level, c.x, c.y) === TILE.Door);
-    if (door || !beside) usable.push(p);
+  let archway = rng.chance(ARCHWAY_CHANCE);
+  let usable: number[] = [];
+  for (let p = first; p <= last; p++) if (isOpening(p)) usable.push(p);
+  const reuse = usable.length > 0;
+  if (!reuse) {
+    if (archway) for (let p = first + 1; p <= last - 1; p++) if (clear(p)) usable.push(p);
+    if (usable.length === 0) {
+      // The side is too short (or too crowded) for an archway.
+      archway = false;
+      for (let p = first; p <= last; p++) if (clear(p)) usable.push(p);
+    }
   }
   if (usable.length === 0) throw new Error("no room for a door on this side");
 
   const p = rng.pick(usable);
   const door = at(p);
-  setTile(level, door.x, door.y, TILE.Door);
+  if (!reuse) {
+    if (archway) {
+      for (let q = p - 1; q <= p + 1; q++) setTile(level, at(q).x, at(q).y, TILE.Floor);
+    } else {
+      setTile(level, door.x, door.y, TILE.Door);
+    }
+  }
   const outside = vertical ? { x: fixed + step, y: p } : { x: p, y: fixed + step };
   return { door, outside };
+}
+
+/** Corridors and cave passages narrower than this many cells get widened. */
+const MIN_PASSAGE = 3;
+/** Safety cap on widening passes; real levels settle in two or three. */
+const MAX_WIDEN_PASSES = 8;
+
+/**
+ * Makes every passage at least MIN_PASSAGE cells wide, so fights have room. A walkable cell
+ * whose horizontal or vertical run of walkable cells is shorter than MIN_PASSAGE opens all
+ * its void neighbours (8-neighbourhood), except blocked cells (room and prefab outlines,
+ * which keep their walls and entrances) and the map border (which walls still need).
+ * A 1-cell corridor becomes 3 wide, with bends filled in. Room interiors are wider, so they are left as they are.
+ * Repeated until nothing changes, so a corridor along a room outline (which cannot open on
+ * that side) grows away from it instead of staying 2 wide.
+ */
+export function widenPassages(level: Level, blocked: Uint8Array): void {
+  for (let pass = 0; pass < MAX_WIDEN_PASSES && widenOnce(level, blocked); pass++);
+}
+
+/** One widening pass; true when it opened any cell. */
+function widenOnce(level: Level, blocked: Uint8Array): boolean {
+  const { width, height } = level;
+  const snapshot = level.tiles.slice();
+  let changed = false;
+  const open = (x: number, y: number): boolean =>
+    x >= 0 && y >= 0 && x < width && y < height && WALKABLE.has(snapshot[y * width + x]);
+  const run = (x: number, y: number, dx: number, dy: number): number => {
+    let n = 1;
+    for (let k = 1; open(x + dx * k, y + dy * k) && n < MIN_PASSAGE; k++) n++;
+    for (let k = 1; open(x - dx * k, y - dy * k) && n < MIN_PASSAGE; k++) n++;
+    return n;
+  };
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (snapshot[y * width + x] !== TILE.Floor) continue;
+      if (run(x, y, 1, 0) >= MIN_PASSAGE && run(x, y, 0, 1) >= MIN_PASSAGE) continue;
+      for (let ny = y - 1; ny <= y + 1; ny++) {
+        for (let nx = x - 1; nx <= x + 1; nx++) {
+          if (nx < 1 || ny < 1 || nx >= width - 1 || ny >= height - 1) continue;
+          const n = ny * width + nx;
+          if (!blocked[n] && level.tiles[n] === TILE.Void) {
+            level.tiles[n] = TILE.Floor;
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+  return changed;
 }
 
 /** Any void tile touching walkable ground (8-neighbourhood) becomes a wall. */
@@ -318,8 +395,9 @@ function isFreeForPrefab(level: Level, rect: Rect): boolean {
       if (getTile(level, x, y) !== TILE.Void) return false;
     }
   }
-  if (level.rooms.some((r) => overlapsWithMargin(r, rect, 1))) return false;
-  return !level.prefabs.some((p) => overlapsWithMargin(p, rect, 2));
+  // 3 tiles of room around it, so a 3-wide corridor fits past (see widenPassages).
+  if (level.rooms.some((r) => overlapsWithMargin(r, rect, 3))) return false;
+  return !level.prefabs.some((p) => overlapsWithMargin(p, rect, 3));
 }
 
 function stampPrefab(level: Level, prefab: Prefab, rect: Rect): void {

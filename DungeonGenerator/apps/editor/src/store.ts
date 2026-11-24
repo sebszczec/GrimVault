@@ -46,7 +46,7 @@ export interface EditorState {
   redo(): void;
 }
 
-const INITIAL_PARAMS: GenParams = { width: 64, height: 48, seed: 1, algorithm: "rooms", theme: "cathedral", depth: 1 };
+const INITIAL_PARAMS: GenParams = { width: 80, height: 56, seed: 1, algorithm: "rooms", theme: "cathedral", depth: 1 };
 
 function generateFrom(params: GenParams): Level {
   return generateLevel(params.algorithm, { ...params });

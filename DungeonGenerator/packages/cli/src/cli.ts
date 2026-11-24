@@ -14,7 +14,7 @@ import {
 
 const USAGE = `Usage:
   dungeon gen [--width <n>] [--height <n>] [--seed <n>] [--algorithm rooms|bsp|cave] [--theme <id>] [--depth <n>] [--out <file.level.json>]
-      Generate a level (defaults: 60x40, seed 1, rooms, cathedral, depth 1).
+      Generate a level (defaults: 80x56, seed 1, rooms, cathedral, depth 1).
       Prints ASCII, or writes the template JSON when --out is given.
   dungeon render <file.level.json>
       Print a saved template as ASCII.
@@ -82,8 +82,8 @@ switch (command) {
       fail(`--theme must be one of ${THEMES.join(", ")}, got "${values.theme}"`);
     }
     const params = {
-      width: toInt(values.width, "width", 60),
-      height: toInt(values.height, "height", 40),
+      width: toInt(values.width, "width", 80),
+      height: toInt(values.height, "height", 56),
       seed: toInt(values.seed, "seed", 1),
       theme: values.theme,
       depth: values.depth === undefined ? undefined : toInt(values.depth, "depth"),
