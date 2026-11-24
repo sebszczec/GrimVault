@@ -1,0 +1,23 @@
+{
+  "name": "dungeon-generator",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "build": "pnpm -r build",
+    "editor": "pnpm --filter @dungeon/editor dev",
+    "desktop": "pnpm --filter @dungeon/desktop dev",
+    "desktop:build": "pnpm --filter @dungeon/desktop exec tauri build --debug --no-bundle",
+    "desktop:release": "pnpm --filter @dungeon/desktop exec tauri build --no-bundle"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4"
+  }
+}

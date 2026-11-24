@@ -1,0 +1,125 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+
+#include "GrimVaultGameModeBase.h"
+
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "DungeonLevelActor.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/PostProcessVolume.h"
+#include "Engine/SkyLight.h"
+#include "GameFramework/PlayerStart.h"
+#include "GrimVaultCharacter.h"
+#include "GrimVaultPlayerController.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
+namespace
+{
+	// Height of the pawn's centre above the floor: capsule half height plus a small gap.
+	constexpr float SpawnHeight = 110.0f;
+
+	// Sun in lux, and the manual exposure bias (EV) that suits it.
+	constexpr float SunIntensity = 3.0f;
+	constexpr float ExposureBias = 0.0f;
+}
+
+AGrimVaultGameModeBase::AGrimVaultGameModeBase()
+{
+	DefaultPawnClass = AGrimVaultCharacter::StaticClass();
+	PlayerControllerClass = AGrimVaultPlayerController::StaticClass();
+}
+
+void AGrimVaultGameModeBase::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+
+	FString CommandLinePath;
+	if (FParse::Value(FCommandLine::Get(), TEXT("DungeonLevel="), CommandLinePath))
+	{
+		LevelPath = CommandLinePath;
+	}
+
+	SpawnLighting();
+
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Dungeon = GetWorld()->SpawnActor<ADungeonLevelActor>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
+	Dungeon->LevelPath = LevelPath;
+	Dungeon->MappingPath = MappingPath;
+	Dungeon->CellSize = CellSize;
+	Dungeon->Rebuild();
+
+	Start = GetWorld()->SpawnActor<APlayerStart>(GetStartLocation(), FRotator::ZeroRotator, Params);
+}
+
+AActor* AGrimVaultGameModeBase::ChoosePlayerStart_Implementation(AController* Player)
+{
+	return Start ? Start.Get() : Super::ChoosePlayerStart_Implementation(Player);
+}
+
+void AGrimVaultGameModeBase::RebuildDungeon(APawn* Player)
+{
+	if (!Dungeon)
+	{
+		return;
+	}
+	Dungeon->Rebuild();
+	const FVector Location = GetStartLocation();
+	if (Start)
+	{
+		Start->SetActorLocation(Location);
+	}
+	if (Player)
+	{
+		Player->TeleportTo(Location, Player->GetActorRotation());
+	}
+}
+
+FVector AGrimVaultGameModeBase::GetStartLocation() const
+{
+	if (Dungeon && Dungeon->HasPlayerStart())
+	{
+		return Dungeon->GetPlayerStartLocation() + FVector(0.0f, 0.0f, SpawnHeight);
+	}
+	const FIntPoint Grid = Dungeon ? Dungeon->GetGridSize() : FIntPoint::ZeroValue;
+	return FVector(Grid.X * CellSize * 0.5f, Grid.Y * CellSize * 0.5f, 2000.0f);
+}
+
+void AGrimVaultGameModeBase::SpawnLighting()
+{
+	// The default map is empty, so the game supplies its own sun, sky and ambient light.
+	UWorld* World = GetWorld();
+
+	ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0.0f, 0.0f, 5000.0f), FRotator(-55.0f, 35.0f, 0.0f));
+	UDirectionalLightComponent* SunLight = CastChecked<UDirectionalLightComponent>(Sun->GetLightComponent());
+	SunLight->SetMobility(EComponentMobility::Movable);
+	SunLight->SetIntensity(SunIntensity);
+	SunLight->SetAtmosphereSunLight(true);
+
+	AActor* Atmosphere = World->SpawnActor<ASkyAtmosphere>();
+	if (Atmosphere)
+	{
+		Atmosphere->GetRootComponent()->SetMobility(EComponentMobility::Movable);
+	}
+
+	ASkyLight* Sky = World->SpawnActor<ASkyLight>();
+	USkyLightComponent* SkyLight = Sky->GetLightComponent();
+	SkyLight->SetMobility(EComponentMobility::Movable);
+	SkyLight->bRealTimeCapture = true;
+	SkyLight->SetIntensity(1.5f);
+	SkyLight->RecaptureSky();
+
+	// Fixed exposure: auto exposure adapts to the dark sky around the level and washes the dungeon out.
+	APostProcessVolume* PostProcess = World->SpawnActor<APostProcessVolume>();
+	PostProcess->bUnbound = true;
+	FPostProcessSettings& Settings = PostProcess->Settings;
+	Settings.bOverride_AutoExposureMethod = true;
+	Settings.AutoExposureMethod = AEM_Manual;
+	Settings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+	Settings.AutoExposureApplyPhysicalCameraExposure = false;
+	Settings.bOverride_AutoExposureBias = true;
+	Settings.AutoExposureBias = ExposureBias;
+}

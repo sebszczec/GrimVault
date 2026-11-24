@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "dungeon-level.schema.json",
+  "title": "Dungeon level template",
+  "description": "Semantic level template. Tiles and markers are names only; Unreal maps them to art. Grid rules (size, connectivity, stairs, marker placement) are checked by the validator, not by this schema.",
+  "type": "object",
+  "required": ["schemaVersion", "name", "theme", "depth", "seed", "width", "height", "tiles", "rooms", "prefabs", "markers"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": 2 },
+    "name": { "type": "string" },
+    "theme": {
+      "type": "string",
+      "enum": ["cathedral", "catacombs", "caves", "hell"]
+    },
+    "depth": { "type": "integer", "minimum": 1 },
+    "seed": { "type": "integer", "minimum": 0 },
+    "width": { "type": "integer", "minimum": 1, "maximum": 512 },
+    "height": { "type": "integer", "minimum": 1, "maximum": 512 },
+    "tiles": {
+      "type": "array",
+      "description": "Row-major grid, length width * height. Index = y * width + x.",
+      "items": {
+        "type": "string",
+        "enum": ["void", "floor", "wall", "door", "stairs_up", "stairs_down", "water"]
+      }
+    },
+    "rooms": {
+      "type": "array",
+      "description": "Generator metadata for display. Not used by the game.",
+      "items": { "$ref": "#/$defs/rect" }
+    },
+    "prefabs": {
+      "type": "array",
+      "description": "Prefabs stamped into the level.",
+      "items": {
+        "type": "object",
+        "required": ["id", "x", "y", "w", "h"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "x": { "type": "integer", "minimum": 0 },
+          "y": { "type": "integer", "minimum": 0 },
+          "w": { "type": "integer", "minimum": 1 },
+          "h": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "markers": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/marker" }
+    }
+  },
+  "$defs": {
+    "rect": {
+      "type": "object",
+      "required": ["x", "y", "w", "h"],
+      "additionalProperties": false,
+      "properties": {
+        "x": { "type": "integer", "minimum": 0 },
+        "y": { "type": "integer", "minimum": 0 },
+        "w": { "type": "integer", "minimum": 1 },
+        "h": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "marker": {
+      "type": "object",
+      "required": ["kind", "x", "y"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["monster_pack", "chest", "shrine", "barrel", "boss", "player_start"]
+        },
+        "x": { "type": "integer", "minimum": 0 },
+        "y": { "type": "integer", "minimum": 0 },
+        "tags": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

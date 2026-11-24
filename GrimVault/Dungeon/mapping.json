@@ -1,0 +1,13 @@
+{
+  "floor": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [2, 2, 0.1], "offset": [100, 100, -5], "material": "/Game/Dungeon/Cathedral/Floor/Materials/MI_Cathedral_Floor_Plain.MI_Cathedral_Floor_Plain" },
+  "wall": { "mesh": "/Engine/BasicShapes/Cube.Cube", "material": "/Game/Dungeon/Cathedral/Wall/Materials/MI_Cathedral_Wall_Plain.MI_Cathedral_Wall_Plain", "thin": { "thickness": 40, "height": 250, "fill": "floor" } },
+  "door": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [2, 2, 0.12], "offset": [100, 100, -4], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.4, 0.2, 0.05] },
+  "stairs_up": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [2, 2, 0.3], "offset": [100, 100, 15], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.1, 0.6, 0.1] },
+  "stairs_down": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [2, 2, 0.3], "offset": [100, 100, 15], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.7, 0.05, 0.05] },
+  "water": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [2, 2, 0.1], "offset": [100, 100, -25], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.05, 0.2, 0.7] },
+  "monster_pack": { "mesh": "/Engine/BasicShapes/Cone.Cone", "scale": [0.8, 0.8, 1.2], "offset": [0, 0, 60], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.8, 0.1, 0.1] },
+  "chest": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [0.8, 0.5, 0.5], "offset": [0, 0, 25], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.9, 0.65, 0.1] },
+  "shrine": { "mesh": "/Engine/BasicShapes/Cylinder.Cylinder", "scale": [0.6, 0.6, 1.6], "offset": [0, 0, 80], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.1, 0.7, 0.8] },
+  "barrel": { "mesh": "/Engine/BasicShapes/Cylinder.Cylinder", "scale": [0.5, 0.5, 0.8], "offset": [0, 0, 40], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.35, 0.18, 0.06] },
+  "boss": { "mesh": "/Engine/BasicShapes/Sphere.Sphere", "scale": [1.6, 1.6, 1.6], "offset": [0, 0, 80], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.5, 0.05, 0.6] }
+}

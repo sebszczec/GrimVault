@@ -1,0 +1,120 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "DungeonLevelActor.generated.h"
+
+class UInstancedStaticMeshComponent;
+class UStaticMesh;
+
+/**
+ * Builds a dungeon from a DungeonGenerator level template (.level.json).
+ * Each mapping entry gets one instanced-mesh component, so large levels stay cheap to render.
+ *
+ * Tile and marker names are looked up in a mapping file. A value is either an asset path
+ *   { "wall": "/Game/Dungeon/SM_Wall.SM_Wall" }
+ * or an object with an optional scale, offset (Unreal units), material (replaces the mesh's
+ * first material) and colour (linear RGB, set as the material's "Color" parameter, as on
+ * /Engine/BasicShapes/BasicShapeMaterial)
+ *   { "wall": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [2, 2, 3], "offset": [100, 100, 150],
+ *               "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.3, 0.3, 0.3] } }
+ * Names missing from the mapping are skipped. The same mapping file is used by
+ * the Python importer in unreal/python.
+ */
+UCLASS(BlueprintType)
+class DUNGEONLOADER_API ADungeonLevelActor : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	ADungeonLevelActor();
+
+	/** Path to a .level.json file. Relative paths are taken from the project folder. */
+	UPROPERTY(EditAnywhere, Category = "Dungeon")
+	FString LevelPath;
+
+	/** Path to the name-to-mesh mapping JSON. Relative paths are taken from the project folder. */
+	UPROPERTY(EditAnywhere, Category = "Dungeon")
+	FString MappingPath;
+
+	/** Unreal units per tile. */
+	UPROPERTY(EditAnywhere, Category = "Dungeon", meta = (ClampMin = "1.0"))
+	float CellSize = 200.0f;
+
+	/** Rebuilds the level from the files above. Works in the editor and at runtime. */
+	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Dungeon")
+	void Rebuild();
+
+	/** World-space centre of the player_start cell, as of the last Rebuild. Only valid when HasPlayerStart() is true. */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	FVector GetPlayerStartLocation() const { return PlayerStartLocation; }
+
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	bool HasPlayerStart() const { return bHasPlayerStart; }
+
+	/** Level size in cells, as of the last Rebuild. */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	FIntPoint GetGridSize() const { return GridSize; }
+
+	/** Tile name at a cell ("void" outside the grid), as of the last Rebuild. */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	FName GetTileName(FIntPoint Cell) const;
+
+	/** True for tiles a player can stand on: floor, door, stairs_up, stairs_down (as the template validator). */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	bool IsWalkable(FIntPoint Cell) const;
+
+	/** The cell containing a world position (may be outside the grid). */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	FIntPoint WorldToCell(const FVector& WorldLocation) const;
+
+	/** World-space centre of a cell, at floor height. */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	FVector CellCentre(FIntPoint Cell) const;
+
+private:
+	/** "thin" mapping option: the tile is drawn as a thin wall along the cell's centre lines. */
+	struct FThinWall
+	{
+		float Thickness = 40.0f;
+		float Height = 250.0f;
+		/** Mapping name placed on the quarters of the cell that touch walkable tiles. Empty for none. */
+		FString Fill;
+	};
+
+	/** One mapping value: the mesh and how to place it relative to its cell point. */
+	struct FMeshEntry
+	{
+		FString MeshPath;
+		FVector Scale = FVector::OneVector;
+		FVector Offset = FVector::ZeroVector;
+		FString MaterialPath;
+		TOptional<FLinearColor> Color;
+		TOptional<FThinWall> Thin;
+	};
+
+	void ClearComponents();
+	UStaticMesh* LoadMesh(const FString& AssetPath);
+	/** The instanced component for a mapping name, created on first use. Null when the mesh is missing. */
+	UInstancedStaticMeshComponent* GetComponent(const FString& Name, const FMeshEntry& Entry);
+	/** Adds one instance of the entry mapped from Name at Location (actor space). */
+	void AddInstance(const FString& Name, const FMeshEntry& Entry, const FVector& Location);
+	/** Adds one instance scaled so the mesh's bounds fill a box of Size centred at Centre (actor space). */
+	void AddBox(const FString& Name, const FMeshEntry& Entry, const FVector& Centre, const FVector& Size);
+	/** Post, arms and fill for one thin-wall cell. Same pieces as plan_thin_wall in unreal/python. */
+	void AddThinWall(int32 X, int32 Y, const FString& Name, const FMeshEntry& Entry, const TMap<FString, FMeshEntry>& Mapping);
+
+	/** Tile names from the last Rebuild, row-major. */
+	TArray<FName> Tiles;
+
+	/** Keyed by mapping name, so two names sharing a mesh can have different colours. */
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UInstancedStaticMeshComponent>> MeshComponents;
+
+	UPROPERTY(Transient)
+	TMap<FString, TObjectPtr<UStaticMesh>> LoadedMeshes;
+
+	FVector PlayerStartLocation = FVector::ZeroVector;
+	bool bHasPlayerStart = false;
+	FIntPoint GridSize = FIntPoint::ZeroValue;
+};

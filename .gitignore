@@ -1,0 +1,27 @@
+# Unreal project (GrimVault): generated or machine-local
+GrimVault/Binaries/
+GrimVault/Intermediate/
+GrimVault/Saved/
+GrimVault/DerivedDataCache/
+GrimVault/.vs/
+GrimVault/*.sln
+GrimVault/*.slnx
+GrimVault/Content/Developers/
+GrimVault/Content/Collections/
+
+# Visual Studio / Rider
+*.suo
+*.user
+*.VC.db
+*.opendb
+.idea/
+
+# Claude Code: personal settings stay local, shared skills are committed
+**/.claude/settings.local.json
+
+# OS
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# DungeonGenerator has its own .gitignore (node_modules, dist, Tauri target, plugin builds)

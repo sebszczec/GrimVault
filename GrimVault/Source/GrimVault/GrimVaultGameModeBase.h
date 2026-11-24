@@ -1,0 +1,53 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/GameModeBase.h"
+#include "GrimVaultGameModeBase.generated.h"
+
+class ADungeonLevelActor;
+class APlayerStart;
+
+/**
+ * Builds the dungeon from a DungeonGenerator template when the game starts and spawns the
+ * player at its player_start marker. The level file can be changed with -DungeonLevel=<path>
+ * (relative to the project folder).
+ */
+UCLASS()
+class GRIMVAULT_API AGrimVaultGameModeBase : public AGameModeBase
+{
+	GENERATED_BODY()
+
+public:
+	AGrimVaultGameModeBase();
+
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
+
+	/** Re-reads the level and mapping files, rebuilds the dungeon and moves the player back to the start. */
+	void RebuildDungeon(APawn* Player);
+
+	const ADungeonLevelActor* GetDungeon() const { return Dungeon; }
+
+	/** The template used, relative to the project folder. */
+	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
+	FString LevelPath = TEXT("Dungeon/grimvault-01.level.json");
+
+	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
+	FString MappingPath = TEXT("Dungeon/mapping.json");
+
+	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
+	float CellSize = 200.0f;
+
+private:
+	void SpawnLighting();
+	/** Where the pawn should stand: the player_start cell, or the grid centre if there is none. */
+	FVector GetStartLocation() const;
+
+	UPROPERTY()
+	TObjectPtr<ADungeonLevelActor> Dungeon;
+
+	UPROPERTY()
+	TObjectPtr<APlayerStart> Start;
+};

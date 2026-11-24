@@ -1,0 +1,17 @@
+{
+  "name": "@dungeon/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "dungeon": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@dungeon/core": "workspace:*"
+  }
+}

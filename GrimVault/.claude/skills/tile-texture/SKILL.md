@@ -1,0 +1,127 @@
+---
+name: tile-texture
+description: Create and install dungeon tile textures (floors and walls) for GrimVault. Covers writing an AI image prompt (Nano Banana / Gemini), turning generated colour + height images into PBR sets, importing them into Unreal with world-aligned materials, and hooking them into Dungeon/mapping.json. Use when the user asks for floor or wall art, a texture prompt, a new variant or theme, or says a tile looks wrong in game (missing, checkered, too small, flat, wrong lighting).
+---
+
+# Tile textures (floor, wall)
+
+Dungeon tiles are placeholder meshes listed in `GrimVault/Dungeon/mapping.json`. A cell is
+200×200 uu.
+- **Floor:** `/Engine/BasicShapes/Cube` scaled to one cell.
+- **Wall:** a "thin" wall, i.e. a 40×40 centre post plus 100 uu arms towards neighbouring walls,
+  250 uu tall (`DungeonLevelActor::AddThinWall`). These are boxes of different sizes, so
+  materials map textures by **world position**, not mesh UVs.
+
+Art style per theme lives in `GrimVault/Dungeon/art_<theme>.md` (palette, materials, mood).
+The user prefers answers in chat; don't create extra .md files unless asked.
+
+Names (keep them; the scripts depend on them):
+
+| What | Where / name |
+|---|---|
+| Source images (user drops them here, any names) | `GrimVault/Dungeon/Art/<Theme>/<Tile>/` |
+| Floor texture set | `T_<Theme>_<Tile>_<Variant>_<NN>_{D,N,R,AO,H}.png` (same folder) |
+| Wall texture sets | `T_<Theme>_<Tile>_<Variant>_<NN>_{Face,Top}_{D,N,R,AO,H}.png` |
+| Unreal textures | `/Game/Dungeon/<Theme>/<Tile>/Textures/` |
+| Master material | `/Game/Dungeon/<Theme>/<Tile>/Materials/M_<Theme>_<Tile>` |
+| Instance used by the level | `.../Materials/MI_<Theme>_<Tile>_<Variant>` |
+
+Examples: `Cathedral`/`Floor`/`Plain`/`01`, and `Cathedral`/`Wall`/`Plain`/`01` with `Face` + `Top`.
+
+## 1. Prompts for the image generator
+
+Build them from the theme's `art_<theme>.md` (palette hexes, materials). Keep all of these:
+- Orthographic view straight at the surface, flat even lighting, no shadows/highlights/vignette.
+- One square 1:1 image, 2K if possible (Nano Banana Pro). Photoreal "Megascans scan" quality.
+- "Tiles seamlessly: left edge continues on right, top on bottom."
+- Negative: text, readable runes, logos, watermark, frame, props, bright colours, perspective.
+
+Per tile:
+- **Floor:** a top-down view of the floor surface.
+- **Wall face:** a front elevation of masonry in horizontal courses, about 6 courses per image
+  (blocks 40–60 cm tall). Even distribution, with no top-to-bottom gradient or single big feature.
+  Exclude windows, arches, niches, statues, torches and banners (those are props). The user must
+  check that mortar courses meet at the left/right edges, since a misaligned course shows as a
+  step every repeat.
+- **Wall top:** a top-down view of broken capstones and rubble, slightly darker than the floor
+  (caps are very visible from the high camera).
+
+For each image, ask the generator in the same chat for a **height map** of that exact
+image: "grayscale height map, joints/gaps black, block faces white, no colour, same framing".
+Variants (cracked, blood, corrupted…) are follow-up messages in the same chat.
+
+## 2. Make the PBR sets
+
+Run from `GrimVault/`, once per image pair (for walls: once with `_Face`, once with `_Top`):
+```
+python -I .claude/skills/tile-texture/scripts/make_pbr.py \
+  --albedo "Dungeon/Art/<Theme>/<Tile>/<colour image>" \
+  --height "Dungeon/Art/<Theme>/<Tile>/<height image>" \
+  --name T_<Theme>_<Tile>_<Variant>_<NN>[_Face|_Top] --preview <scratchpad dir> [--wax-min-lum 150]
+```
+It reads the original images every time (re-runs don't stack) and writes D, H, N, R, AO next to
+them. What it does:
+- lifts the albedo black point to 18;
+- builds a tiling normal map from the height map;
+- makes roughness matte stone (0.75–0.9), with glossy dried blood (~0.35), wax (~0.45) and worn
+  high stones (~0.65) so candlelight glints.
+
+**Look at the preview** with Read. Left is a 2×2 tiling check. Right shows masks (red = blood,
+green = wax, blue = worn) over roughness. Check the numbers:
+- albedo mean luminance ~40–80 for dark stone;
+- seams under ~2.5× the neighbour diff (a mortar line on the edge can push it higher; trust the
+  2×2 check).
+
+If the green mask covers pale stones or grit instead of small cream drips, raise
+`--wax-min-lum` (Cathedral wall top uses 150). Sample real pixel colours before changing thresholds.
+
+## 3. Import into Unreal
+
+The editor must be **closed** (`tasklist | grep -i UnrealEditor`); ask the user to close it.
+Use **Bash**, not PowerShell (PowerShell mangles the `-script=` argument):
+```
+"/c/Users/sebsz/Epic Games/UE_5.8/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" \
+  "C:/Users/sebsz/source/repos/Grimvault/GrimVault/GrimVault.uproject" -run=pythonscript \
+  "-script=C:/Users/sebsz/source/repos/Grimvault/GrimVault/.claude/skills/tile-texture/scripts/ue_build_tile.py --kind floor|wall --theme <Theme> --tile <Tile> --variant <Variant> [--index NN] [--rebuild]" \
+  -unattended -nosplash -nop4 -stdout -FullStdOutLogOutput 2>&1 | grep -E "TILE_BUILD_OK|LogPython: Error|Success -"
+```
+- It re-imports the textures with correct sRGB and compression, and sets `never_stream`.
+- It creates the master and the instance only if missing, and points the instance at the set.
+  Existing instance tuning is kept.
+- `--rebuild` recreates the master (resets master defaults only).
+- Script output reaches stdout only via `log_warning` plus `-FullStdOutLogOutput`.
+- The commandlet **does not compile shaders**: `get_statistics` returns 0 even for working
+  materials. Custom-node HLSL errors only show when the user opens the editor, so ask them to
+  check the material or look in `Saved/Logs/GrimVault.log` for `LogShaderCompilers`/`LogMaterial`.
+
+Masters:
+- Both build the pixel normal in **world space** (`tangent_space_normal` off), because cube
+  tangents don't match world mapping. Both have `RoughnessScale` and a `Color` tint (white = no tint).
+- **Floor:** world XY UVs (`TextureWorldSize` 600 = 3×3 tiles) plus parallax occlusion from the
+  height map (`HeightRatio` 0.04, `MinSteps`/`MaxSteps`).
+- **Wall:** a face texture on the sides (`FaceWorldSize` 400, world XZ or YZ by face direction,
+  courses continuous across pieces) and a top texture on the caps (`TopWorldSize` 300). No parallax.
+
+## 4. Hook into the level
+
+In `GrimVault/Dungeon/mapping.json` set the tile's `"material"` to
+`/Game/Dungeon/<Theme>/<Tile>/Materials/MI_<Theme>_<Tile>_<Variant>.MI_<Theme>_<Tile>_<Variant>`
+and **remove `"color"`**, which would tint the texture. Keep the wall's `"thin"` block. In game,
+press **R** to reload the level. Shaders compile for a while on first open.
+
+One tile name maps to one material, so mixing variants per cell needs loader support
+(`DungeonGenerator/unreal/DungeonLoader`), which doesn't exist yet.
+
+## Known problems
+
+| Symptom | Cause / fix |
+|---|---|
+| Grey checker tile | Material lacks `used_with_instanced_static_meshes` (log: "missing usage flag InstancedStaticMeshes"). The build script sets it; any hand-made tile material needs it too. |
+| Tiles blurry on first Play, sharp after zooming in or on later plays | Texture streaming: world-aligned UVs fool the streamer's mesh-UV estimate, and tiles spawn at runtime. The build script sets `never_stream` on every tile texture; textures added by hand need it too. |
+| Floor looks like fine gravel | Texture squeezed into one 2 m tile. Use world-aligned UVs and raise `TextureWorldSize`. |
+| Floor looks flat | Raise `HeightRatio` (0.06–0.1). It is relatively weaker when `TextureWorldSize` is large. |
+| Gaps look like they float above the stones as the camera moves | Floor parallax direction doesn't match the cube's tangents. Flip V in the `WorldXY_UV` custom node (`float2(P.x, -P.y)`) and the normal's `-T.y`. |
+| Lighting on bumps looks inverted on some wall sides | Check the sign conventions in the `WallNormalWS` custom node. |
+| Stones on some wall pieces look shifted | The pieces are world-aligned, so they should be seamless. If not, the loader moved the boxes off the grid. |
+| `MP_PIXEL_DEPTH_OFFSET` AttributeError | Not exposed to Python. Pixel depth offset can only be wired by hand in the material editor. |
+| Where to look | `GrimVault/Saved/Logs/GrimVault.log`: grep `LogMaterial`, `LogShaderCompilers`, `LogDungeonLoader`. |

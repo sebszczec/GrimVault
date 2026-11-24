@@ -1,0 +1,13 @@
+{
+  "floor": "/Game/Dungeon/Meshes/SM_Floor.SM_Floor",
+  "wall": "/Game/Dungeon/Meshes/SM_Wall.SM_Wall",
+  "door": "/Game/Dungeon/Meshes/SM_Door.SM_Door",
+  "stairs_up": "/Game/Dungeon/Meshes/SM_StairsUp.SM_StairsUp",
+  "stairs_down": "/Game/Dungeon/Meshes/SM_StairsDown.SM_StairsDown",
+  "water": "/Game/Dungeon/Meshes/SM_Water.SM_Water",
+  "monster_pack": "/Game/Dungeon/Markers/SM_MonsterPack.SM_MonsterPack",
+  "chest": "/Game/Dungeon/Markers/SM_Chest.SM_Chest",
+  "shrine": "/Game/Dungeon/Markers/SM_Shrine.SM_Shrine",
+  "barrel": "/Game/Dungeon/Markers/SM_Barrel.SM_Barrel",
+  "boss": "/Game/Dungeon/Markers/SM_Boss.SM_Boss"
+}
