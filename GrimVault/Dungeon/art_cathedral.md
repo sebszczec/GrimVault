@@ -106,7 +106,9 @@ contain no baked-in lighting.
 - **Grid:** one level cell = **200 × 200 Unreal units (2 m × 2 m)**.
 - **Walls:** **250 uu high, 40 uu thick**, placed as thin walls on cell edges. The tops of the
   walls are visible from the camera, so model and texture the wall caps (broken crenellations,
-  rubble, candles on ledges).
+  rubble, candles on ledges). Keep the caps dark and cold (Crypt Blue) and the floor warmer and
+  lighter: areas the walls close off are filled solid at wall height, and light caps would read
+  as raised floor.
 - **Floors:** one tile per cell, 2 m square. Floor art must tile without visible seams across
   the grid, so provide 3–4 variations to break up repetition.
 - **Props:** design them to snap to the 2 m grid and to keep their silhouettes readable from

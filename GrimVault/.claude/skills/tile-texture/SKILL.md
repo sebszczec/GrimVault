@@ -9,7 +9,9 @@ Dungeon tiles are placeholder meshes listed in `GrimVault/Dungeon/mapping.json`.
 200×200 uu.
 - **Floor:** `/Engine/BasicShapes/Cube` scaled to one cell.
 - **Wall:** a "thin" wall, i.e. a 40×40 centre post plus 100 uu arms towards neighbouring walls,
-  250 uu tall (`DungeonLevelActor::AddThinWall`). These are boxes of different sizes, so
+  250 uu tall (`DungeonLevelActor::AddThinWall`). With `"solid": true` in the `thin` block, areas the
+  walls close off get 100×100 full-height blocks of the same material (`AddEnclosedFill`), so wall
+  tops also show this texture. These are boxes of different sizes, so
   materials map textures by **world position**, not mesh UVs.
 
 Art style per theme lives in `GrimVault/Dungeon/art_<theme>.md` (palette, materials, mood).
@@ -106,7 +108,8 @@ Masters:
   height map (`HeightRatio` 0.04, `MinSteps`/`MaxSteps`).
 - **Wall:** a face texture on the sides (`FaceWorldSize` 400, world XZ or YZ by face direction,
   courses continuous across pieces) and a top texture on the caps (`TopWorldSize` 300). No parallax.
-  `FaceTint` (1.15, 1.08, 0.95) and `TopTint` (1.35, 1.25, 1.05) lift the wall above the floor.
+  `FaceTint` (0.90, 0.92, 1.00) and `TopTint` (0.35, 0.38, 0.48) keep faces mid and cool and tops
+  dark and cold, so walls and enclosed solid areas recede against the warm floor.
 
 ## 4. Hook into the level
 
@@ -146,7 +149,7 @@ slab with `"actor": "/Script/GrimVault.GrimVaultDoor"`.
 | Grey checker tile | Material lacks `used_with_instanced_static_meshes` (log: "missing usage flag InstancedStaticMeshes"). The build script sets it; any hand-made tile material needs it too. |
 | Tiles blurry on first Play, sharp after zooming in or on later plays | Texture streaming: world-aligned UVs fool the streamer's mesh-UV estimate, and tiles spawn at runtime. The build script sets `never_stream` on every tile texture; textures added by hand need it too. |
 | Floor looks like fine gravel | Texture squeezed into one 2 m tile. Use world-aligned UVs and raise `TextureWorldSize`. |
-| Walls blend into the floor | Value contrast. The source albedos are all ~60 luminance, so use the floor instance's `Color` ~(0.7, 0.68, 0.78) and the wall's `TopTint` ~1.3 / `FaceTint` ~1.1. |
+| Walls blend into the floor | Hue and value contrast. The source albedos are all grey, ~60 luminance. Cathedral uses a warm, lighter floor (`Color` (0.95, 0.78, 0.60)), cool mid faces (`FaceTint` (0.90, 0.92, 1.00)) and dark cold tops (`TopTint` (0.35, 0.38, 0.48)). Light tops make solid areas look like raised floor. |
 | Floor looks flat | Raise `HeightRatio` (0.06–0.1). It is relatively weaker when `TextureWorldSize` is large. |
 | Gaps look like they float above the stones as the camera moves | Floor parallax direction doesn't match the cube's tangents. Flip V in the `WorldXY_UV` custom node (`float2(P.x, -P.y)`) and the normal's `-T.y`. |
 | Lighting on bumps looks inverted on some wall sides | Check the sign conventions in the `WallNormalWS` custom node. |

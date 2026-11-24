@@ -235,11 +235,11 @@ def build_wall_master():
         "else n = float3(FaceN.x, sign(N.y) * FaceN.z, FaceN.y);",
         "return normalize(n);",
     ]), [("FaceN", face["N"], "RGB"), ("TopN", top["N"], "RGB"), ("N", vnormal, "")], FLOAT3, -750, 0)
-    # Value contrast against the floor (art_cathedral.md): faces mid, caps lightest so the wall
-    # outline reads from the high camera.
+    # Contrast against the warm floor (art_cathedral.md): faces mid and cool, caps dark and cold
+    # so impassable mass recedes and the walkable floor reads from the high camera.
     tint = lib.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -750, -800)
-    lib.connect_material_expressions(vector(mat, "FaceTint", (1.15, 1.08, 0.95), -1000, -1000), "", tint, "A")
-    lib.connect_material_expressions(vector(mat, "TopTint", (1.35, 1.25, 1.05), -1000, -1150), "", tint, "B")
+    lib.connect_material_expressions(vector(mat, "FaceTint", (0.90, 0.92, 1.00), -1000, -1000), "", tint, "A")
+    lib.connect_material_expressions(vector(mat, "TopTint", (0.35, 0.38, 0.48), -1000, -1150), "", tint, "B")
     lib.connect_material_expressions(is_top, "", tint, "Alpha")
     base = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, -600)
     lib.connect_material_expressions(pick("D", "RGB", -500), "", base, "A")
