@@ -2,9 +2,9 @@ import type { Level } from "../model.js";
 import { generateBsp, type BspParams } from "./bsp.js";
 import { generateCave, type CaveParams } from "./cave.js";
 import { generateRoomsCorridors, type RoomsCorridorsParams } from "./rooms-corridors.js";
-import type { CommonParams } from "./common.js";
+import { placeTorches, type CommonParams } from "./common.js";
 
-export { generateBsp, generateCave, generateRoomsCorridors };
+export { generateBsp, generateCave, generateRoomsCorridors, placeTorches };
 export type { BspParams, CaveParams, CommonParams, RoomsCorridorsParams };
 
 export const ALGORITHMS = ["rooms", "bsp", "cave"] as const;

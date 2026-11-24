@@ -22,7 +22,7 @@
       "description": "Row-major grid, length width * height. Index = y * width + x.",
       "items": {
         "type": "string",
-        "enum": ["void", "floor", "wall", "door", "stairs_up", "stairs_down", "water"]
+        "enum": ["void", "floor", "wall", "door", "stairs_up", "stairs_down", "water", "torch"]
       }
     },
     "rooms": {

@@ -20,6 +20,10 @@ class UStaticMesh;
  *               "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.3, 0.3, 0.3] } }
  * An object may also name an actor class to spawn on each tile, turned to face the passage
  * (see SpawnTileActor), e.g. a door with moving parts: "actor": "/Script/GrimVault.GrimVaultDoor".
+ * An object with "as" (another mapping name) instead of "mesh" builds the tile exactly as that name,
+ * joined to its neighbours, and only adds its own actor, e.g. a wall with a torch:
+ *   { "torch": { "as": "wall", "actor": "/Script/GrimVault.GrimVaultTorch" } }
+ * GetTileName reports such a tile under the "as" name.
  * Names missing from the mapping are skipped. The same mapping file is used by
  * the Python importer in unreal/python.
  */
@@ -101,6 +105,8 @@ private:
 		TOptional<FThinWall> Thin;
 		/** Class path of an actor spawned on each tile. Empty for none. */
 		FString ActorClass;
+		/** "as": mapping name the tile is built as. Empty for none. */
+		FString As;
 	};
 
 	void ClearComponents();
@@ -118,11 +124,12 @@ private:
 	/**
 	 * Spawns the entry's actor at the cell centre, attached to this actor. Its X axis runs along
 	 * the blocked sides: yaw 0 when the cells at X-1 and X+1 are not walkable, else 90.
+	 * For an entry with "as" (a wall-mounted feature) the X axis points at the walkable side instead.
 	 * The actor is transient, so it is never saved with the map and Rebuild replaces it.
 	 */
 	void SpawnTileActor(int32 X, int32 Y, const FMeshEntry& Entry);
 
-	/** Tile names from the last Rebuild, row-major. */
+	/** Tile names from the last Rebuild, row-major, with "as" applied. */
 	TArray<FName> Tiles;
 
 	/** Keyed by mapping name, so two names sharing a mesh can have different colours. */

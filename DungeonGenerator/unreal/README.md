@@ -27,11 +27,12 @@ basic shapes:
 | `offset` | Unreal units added to the placement point (cell corner or centre), default `[0, 0, 0]` |
 | `material` | asset path of a material that replaces the mesh's first material, optional |
 | `color` | linear RGB set as the `Color` parameter of the material (as on `/Engine/BasicShapes/BasicShapeMaterial`). C++ loader only |
-| `actor` | class path of an actor also spawned on each tile, e.g. `/Script/GrimVault.GrimVaultDoor`. It stands at the cell centre, turned so its X axis runs along the two blocked neighbours (yaw 0 when the cells left and right are not walkable, else 90). Spawned actors are transient and replaced on every rebuild. C++ loader only, tiles only |
+| `actor` | class path of an actor also spawned on each tile, e.g. `/Script/GrimVault.GrimVaultDoor`. It stands at the cell centre, turned so its X axis runs along the two blocked neighbours (yaw 0 when the cells left and right are not walkable, else 90). With `as`, its X axis points at the walkable neighbour instead (wall-mounted). Spawned actors are transient and replaced on every rebuild. C++ loader only, tiles only |
+| `as` | another mapping name; replaces `mesh`. The tile is built exactly as that entry (thin wall arms join it to its neighbours) and only adds its own `actor`, e.g. `"torch": { "as": "wall", "actor": "/Script/GrimVault.GrimVaultTorch" }`. The target must not use `as` itself |
 
 GrimVault's `Dungeon/mapping.json` is a working example.
 
-Tile names: `floor`, `wall`, `door`, `stairs_up`, `stairs_down`, `water`.
+Tile names: `floor`, `wall`, `door`, `stairs_up`, `stairs_down`, `water`, `torch`.
 Marker names: `monster_pack`, `chest`, `shrine`, `barrel`, `boss`. `player_start` is
 handled by the loader and needs no mesh.
 

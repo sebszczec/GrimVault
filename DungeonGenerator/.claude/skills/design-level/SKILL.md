@@ -34,7 +34,7 @@ restart of the server before the tools pick them up.
 
 ## Rules to respect
 
-- Tile names: `void`, `floor`, `wall`, `door`, `stairs_up`, `stairs_down`, `water`.
+- Tile names: `void`, `floor`, `wall`, `door`, `stairs_up`, `stairs_down`, `water`, `torch`. (`torch` = wall with a light, ASCII `*`).
 - Marker names: `monster_pack`, `chest`, `shrine`, `barrel`, `boss`, `player_start`.
 - The validator checks: known names, a `stairs_down` exists, every walkable tile is
   reachable from the player start, and markers stand on walkable tiles (floor, door, stairs).

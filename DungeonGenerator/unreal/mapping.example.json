@@ -5,6 +5,7 @@
   "stairs_up": "/Game/Dungeon/Meshes/SM_StairsUp.SM_StairsUp",
   "stairs_down": "/Game/Dungeon/Meshes/SM_StairsDown.SM_StairsDown",
   "water": "/Game/Dungeon/Meshes/SM_Water.SM_Water",
+  "torch": { "as": "wall" },
   "monster_pack": "/Game/Dungeon/Markers/SM_MonsterPack.SM_MonsterPack",
   "chest": "/Game/Dungeon/Markers/SM_Chest.SM_Chest",
   "shrine": "/Game/Dungeon/Markers/SM_Shrine.SM_Shrine",

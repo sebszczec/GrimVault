@@ -42,6 +42,8 @@ public:
 
 private:
 	void SpawnLighting();
+	/** Sets the sun and sky light (spawned or placed in the map) to the dark dungeon values. */
+	void ApplyLighting();
 	/** Where the pawn should stand: the player_start cell, or the grid centre if there is none. */
 	FVector GetStartLocation() const;
 

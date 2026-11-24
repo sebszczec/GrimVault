@@ -129,8 +129,8 @@ THIN_MAPPING = {
 
 
 def thin_level(rows: list[str]) -> dict:
-    """A level from ASCII rows: '#' wall, '.' floor, '+' door, ' ' void."""
-    names = {"#": "wall", ".": "floor", "+": "door", " ": "void"}
+    """A level from ASCII rows: '#' wall, '*' torch, '.' floor, '+' door, ' ' void."""
+    names = {"#": "wall", "*": "torch", ".": "floor", "+": "door", " ": "void"}
     return {
         "width": len(rows[0]),
         "height": len(rows),
@@ -227,6 +227,25 @@ class EnclosedFillTest(unittest.TestCase):
         level = thin_level(["#####", "#   #", "#####"])
         sizes = [p.size for p in plan_placements(level, load_mapping(SOLID_MAPPING))]
         self.assertIn((100.0, 100.0, 250.0), sizes)
+
+
+class AliasTest(unittest.TestCase):
+    MAPPING = {**SOLID_MAPPING, "torch": {"as": "wall", "actor": "/Script/GrimVault.GrimVaultTorch"}}
+
+    def test_torch_is_built_like_a_wall(self):
+        mapping = load_mapping(self.MAPPING)
+        rows = ["#####", "#...#", "##*##", "#   #", "#####"]
+        torch = plan_placements(thin_level(rows), mapping)
+        wall = plan_placements(thin_level([r.replace("*", "#") for r in rows]), mapping)
+        self.assertEqual(torch, wall)
+
+    def test_as_must_name_an_entry_without_as(self):
+        with self.assertRaises(ValueError):
+            load_mapping({"torch": {"as": "wall"}})
+        with self.assertRaises(ValueError):
+            load_mapping({**SOLID_MAPPING, "torch": {"as": "wall"}, "lamp": {"as": "torch"}})
+        with self.assertRaises(ValueError):
+            load_mapping({**SOLID_MAPPING, "torch": {"as": 3}})
 
 
 if __name__ == "__main__":

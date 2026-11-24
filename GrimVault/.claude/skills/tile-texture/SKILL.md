@@ -142,6 +142,32 @@ the Side texture) plus `MI_<Theme>_Door_LeafLeft`/`_LeafRight` (UOffset 0 / 0.5 
 image) and `_Lintel` (wall Top texture on its top). In `mapping.json`, the `door` entry is a floor
 slab with `"actor": "/Script/GrimVault.GrimVaultDoor"`.
 
+## Torch fire
+
+`torch` tiles are walls with an `AGrimVaultTorch` actor (`Source/GrimVault/GrimVaultTorch`). The flame
+is camera-facing cards (no particles), so nothing needs setting by hand. FX assets live in
+`/Game/Dungeon/FX`; build them with (same commandlet as above):
+```
+... -script=.../scripts/ue_build_fire.py [--flipbook Dungeon/Art/FX/T_TorchFlame_Flipbook.png] [--frames 4]
+```
+- Source sheet: `Dungeon/Art/FX/`, a frames × frames grid (default 4×4) on pure black, read left to
+  right, top to bottom, each flame centred with its base near the bottom of its cell. Convert a JPEG to
+  PNG with the black point lifted to ~6 first, or JPEG noise shows as a grey square under additive blending.
+- `T_TorchFlame_Flipbook`: sRGB, Effects group, `never_stream`.
+- `M_TorchFlame`: unlit, additive. Plays the sheet with `Time` × `FPS` (14), cross-fading frames,
+  offset by the per-torch `Phase`; × `EmissiveBoost` × `Brightness` (driven by the light flicker), with a
+  15 uu depth fade where it meets walls. `M_TorchGlow`: radial halo, `Color` × `GlowStrength` × `Brightness`.
+  Both are rebuilt on every run; the actor sets the parameters per torch.
+- Tuning is on the actor (`FlameSize` 90, `FlameBoost` 1.3, `GlowSize` 110, `Intensity` 40 cd, `LightOut` 70).
+  `FlameBoost` above ~2 clips the flame to a white blob; the light closer than ~70 uu to the wall face
+  blows the wall out.
+- To check the look without Play: open the editor with
+  `-ExecCmds="py <script>"` (not `-ExecutePythonScript`, which quits at once), find torches with
+  `GameplayStatics.get_all_actors_of_class` (the editor actor list skips the loader's transient actors),
+  set the viewport with `UnrealEditorSubsystem.set_level_viewport_camera_info` (pitch -55, yaw 45,
+  1600 uu back, like the game camera), wait ~80 s for shaders, then `AutomationLibrary.take_high_res_screenshot`.
+  From Git Bash, prefix with `MSYS_NO_PATHCONV=1` so `/Game/Maps/Dungeon` is not rewritten.
+
 ## Known problems
 
 | Symptom | Cause / fix |

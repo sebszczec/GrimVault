@@ -12,6 +12,7 @@ export const PAN_TOOL: Tool = { type: "pan" };
 export const TILE_TOOLS: readonly { tile: TileId; label: string }[] = [
   { tile: TILE.Floor, label: "Floor" },
   { tile: TILE.Wall, label: "Wall" },
+  { tile: TILE.Torch, label: "Torch" },
   { tile: TILE.Door, label: "Door" },
   { tile: TILE.Water, label: "Water" },
   { tile: TILE.StairsUp, label: "Stairs up" },

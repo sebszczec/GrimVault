@@ -33,7 +33,8 @@ and fail with `Cannot find module`. If you must use Bash, call `node_modules/.bi
 - `apps/editor` — React + Canvas GUI. Shares the core library.
 - `apps/desktop` — Tauri 2 wrapper around the editor (`src-tauri/`).
 - `unreal/` — Unreal integration for UE 5.8: C++ plugin `DungeonLoader/`, Python importer `python/`,
-  shared `mapping.example.json`. A mapping value is an asset path or `{mesh, scale?, offset?, material?, color?}`
+  shared `mapping.example.json`. A mapping value is an asset path, `{mesh, scale?, offset?, material?, color?, thin?, actor?}`, or
+  `{as, actor?}` (built as another entry, e.g. a torch as a wall)
   (see `unreal/README.md`); keep `load_mapping` in Python and the parser in `DungeonLevelActor.cpp` in step.
   The plugin is built by the sibling `GrimVault` project, which loads it through `AdditionalPluginDirectories`;
   the `unreal` Python calls are not run here. The Python planning logic has unit tests
@@ -51,7 +52,9 @@ and fail with `Cannot find module`. If you must use Bash, call `node_modules/.bi
 | `rooms` | generator metadata for display only |
 | `prefabs` | `{id, x, y, w, h}` set pieces already stamped into the grid |
 
-Tiles: `void`, `floor`, `wall`, `door`, `stairs_up`, `stairs_down`, `water`.
+Tiles: `void`, `floor`, `wall`, `door`, `stairs_up`, `stairs_down`, `water`, `torch`.
+`torch` is a wall with a light on the face toward its one floor neighbour. Generators place a few
+(`placeTorches`, last step of `finishLevel`; density per theme in `spawn.ts` `getTorchRule`).
 Markers: `monster_pack`, `chest`, `shrine`, `barrel`, `boss`, `player_start`.
 Themes: `cathedral`, `catacombs`, `caves`, `hell`.
 
@@ -83,6 +86,7 @@ non-walkable tile removes the marker on it.
 | `save_level` | write a hand-made level object; problems are reported, the file is still written |
 
 ASCII legend: `#` wall, `.` floor, `+` door, `<` stairs up, `>` stairs down, `~` water,
+`*` torch,
 space void. Markers: `m` monster pack, `c` chest, `s` shrine, `b` barrel, `B` boss, `@` player start.
 
 ## Workflow for designing a level

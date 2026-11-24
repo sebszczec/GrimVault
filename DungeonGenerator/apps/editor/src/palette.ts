@@ -9,6 +9,7 @@ export const TILE_COLORS: Record<TileId, string> = {
   [TILE.StairsUp]: "#4ade80",
   [TILE.StairsDown]: "#f87171",
   [TILE.Water]: "#2563eb",
+  [TILE.Torch]: "#e89a3c",
 };
 
 export const MARKER_STYLE: Record<MarkerKind, { color: string; label: string }> = {

@@ -8,6 +8,7 @@ const GLYPH: Record<TileId, string> = {
   [TILE.StairsUp]: "<",
   [TILE.StairsDown]: ">",
   [TILE.Water]: "~",
+  [TILE.Torch]: "*",
 };
 
 const MARKER_GLYPH: Record<string, string> = {

@@ -42,3 +42,26 @@ const FALLBACK_THEME = "cathedral";
 export function getSpawnRules(theme: string): readonly SpawnRule[] {
   return SPAWN_RULES[theme] ?? SPAWN_RULES[FALLBACK_THEME];
 }
+
+/** How sparse wall torches are: about one per `cellsPerTorch` walkable cells, never closer than `minSpacing`. */
+export interface TorchRule {
+  cellsPerTorch: number;
+  /** Minimum Chebyshev distance between two torches, in cells. */
+  minSpacing: number;
+}
+
+/**
+ * Torches are the main light (the sun is kept very faint), so each room gets one or two, with
+ * dark stretches between their pools. Caves are darkest, Hell the least dark.
+ */
+const TORCH_RULES: Readonly<Record<string, TorchRule>> = {
+  cathedral: { cellsPerTorch: 35, minSpacing: 5 },
+  catacombs: { cellsPerTorch: 45, minSpacing: 5 },
+  caves: { cellsPerTorch: 70, minSpacing: 6 },
+  hell: { cellsPerTorch: 30, minSpacing: 4 },
+};
+
+/** Torch rule for a theme; unknown themes fall back to Cathedral. */
+export function getTorchRule(theme: string): TorchRule {
+  return TORCH_RULES[theme] ?? TORCH_RULES[FALLBACK_THEME];
+}

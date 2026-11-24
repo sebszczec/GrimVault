@@ -11,7 +11,7 @@ import {
 } from "../model.js";
 import { carvePath, findPath, walkingDistances } from "../pathing.js";
 import { prefabCells, prefabsFor, type Prefab } from "../prefabs.js";
-import { getSpawnRules } from "../spawn.js";
+import { getSpawnRules, getTorchRule } from "../spawn.js";
 
 /** Parameters shared by every generator. */
 export interface CommonParams {
@@ -64,6 +64,8 @@ export function finishLevel(level: Level, options: FinishOptions): void {
   addWalls(level);
   placeStairs(level, anchors);
   placeSpawns(level, options.zones, options.rng);
+  // Last, so the rest of the level is the same as without torches for a given seed.
+  placeTorches(level, options.rng);
 }
 
 /** The walkable cell nearest the zone's centre, or null when the zone has no walkable ground. */
@@ -209,6 +211,53 @@ export function placeSpawns(level: Level, zones: Rect[], rng: Rng): void {
       if (cell) level.markers.push({ kind: rule.kind, x: cell.x, y: cell.y });
     }
   }
+}
+
+/**
+ * Turns a few walls into torches, per the theme's torch rule. A torch sits in the middle of
+ * a straight wall run (wall on both sides along the run) with floor on exactly one side, so
+ * its light faces one room and never a corner, a wall end or a door. Candidates are tried in
+ * random order and skipped when too close to a torch already placed.
+ */
+export function placeTorches(level: Level, rng: Rng): void {
+  const rule = getTorchRule(level.theme);
+  const candidates: Point[] = [];
+  let walkable = 0;
+  for (let y = 0; y < level.height; y++) {
+    for (let x = 0; x < level.width; x++) {
+      const tile = getTile(level, x, y);
+      if (WALKABLE.has(tile)) walkable++;
+      if (tile === TILE.Wall && isTorchSpot(level, x, y)) candidates.push({ x, y });
+    }
+  }
+  const budget = candidates.length === 0 ? 0 : Math.max(1, Math.round(walkable / rule.cellsPerTorch));
+
+  const placed: Point[] = [];
+  for (let i = 0; i < candidates.length && placed.length < budget; i++) {
+    // Partial Fisher-Yates: candidates[i] becomes a random pick from the ones not tried yet.
+    const j = rng.int(i, candidates.length - 1);
+    [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
+    const c = candidates[i];
+    if (placed.some((p) => Math.max(Math.abs(p.x - c.x), Math.abs(p.y - c.y)) < rule.minSpacing)) continue;
+    setTile(level, c.x, c.y, TILE.Torch);
+    placed.push(c);
+  }
+}
+
+/** A wall cell with floor on exactly one orthogonal side, nothing walkable opposite, and wall along the run. */
+function isTorchSpot(level: Level, x: number, y: number): boolean {
+  const sides: Point[] = [
+    { x: 1, y: 0 },
+    { x: -1, y: 0 },
+    { x: 0, y: 1 },
+    { x: 0, y: -1 },
+  ];
+  const open = sides.filter((d) => getTile(level, x + d.x, y + d.y) === TILE.Floor);
+  if (open.length !== 1) return false;
+  const d = open[0];
+  if (WALKABLE.has(getTile(level, x - d.x, y - d.y))) return false;
+  // Along the run: the two cells perpendicular to the open side.
+  return getTile(level, x + d.y, y + d.x) === TILE.Wall && getTile(level, x - d.y, y - d.x) === TILE.Wall;
 }
 
 type Side = "left" | "right" | "top" | "bottom";

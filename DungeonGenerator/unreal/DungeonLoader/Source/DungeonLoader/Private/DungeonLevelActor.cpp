@@ -99,7 +99,7 @@ void ADungeonLevelActor::Rebuild()
 		return;
 	}
 
-	// Name -> mesh entry. A value is an asset path string or an object with "mesh" and optional extras.
+	// Name -> mesh entry. A value is an asset path string, or an object with "mesh" (or "as") and optional extras.
 	TMap<FString, FMeshEntry> Mapping;
 	for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : MappingJson->Values)
 	{
@@ -111,6 +111,12 @@ void ADungeonLevelActor::Rebuild()
 		const TSharedPtr<FJsonObject>* Object = nullptr;
 		if (Pair.Value->TryGetString(Entry.MeshPath))
 		{
+			Mapping.Add(Pair.Key, Entry);
+		}
+		else if (Pair.Value->TryGetObject(Object) && (*Object)->TryGetStringField(TEXT("as"), Entry.As))
+		{
+			// Built as another entry; only the actor is its own.
+			(*Object)->TryGetStringField(TEXT("actor"), Entry.ActorClass);
 			Mapping.Add(Pair.Key, Entry);
 		}
 		else if (Pair.Value->TryGetObject(Object) && (*Object)->TryGetStringField(TEXT("mesh"), Entry.MeshPath))
@@ -148,7 +154,17 @@ void ADungeonLevelActor::Rebuild()
 		}
 		else
 		{
-			UE_LOG(LogDungeonLoader, Warning, TEXT("Mapping \"%s\" is neither an asset path nor an object with \"mesh\""), *Pair.Key);
+			UE_LOG(LogDungeonLoader, Warning, TEXT("Mapping \"%s\" is neither an asset path nor an object with \"mesh\" or \"as\""), *Pair.Key);
+		}
+	}
+	for (TPair<FString, FMeshEntry>& Pair : Mapping)
+	{
+		const FMeshEntry* Target = Pair.Value.As.IsEmpty() ? nullptr : Mapping.Find(Pair.Value.As);
+		if (!Pair.Value.As.IsEmpty() && (!Target || !Target->As.IsEmpty()))
+		{
+			UE_LOG(LogDungeonLoader, Warning, TEXT("Mapping \"%s\" \"as\" names \"%s\", which must be a mapping entry without \"as\"; ignoring \"as\""),
+				*Pair.Key, *Pair.Value.As);
+			Pair.Value.As.Empty();
 		}
 	}
 
@@ -161,12 +177,24 @@ void ADungeonLevelActor::Rebuild()
 	}
 	GridSize = FIntPoint(Width, TileValues->Num() / Width);
 
-	// Read the whole grid first: thin walls look at their neighbours.
+	// Read the whole grid first: thin walls look at their neighbours. A tile whose entry has "as"
+	// is stored under that name, so it is built like it; its own entry only adds the actor (below).
 	Tiles.Init(NAME_None, GridSize.X * GridSize.Y);
+	TArray<TPair<int32, const FMeshEntry*>> Features;
 	for (int32 Index = 0; Index < Tiles.Num(); ++Index)
 	{
 		FString TileName;
-		Tiles[Index] = (*TileValues)[Index]->TryGetString(TileName) ? FName(*TileName) : FName(TEXT("void"));
+		if (!(*TileValues)[Index]->TryGetString(TileName))
+		{
+			TileName = TEXT("void");
+		}
+		const FMeshEntry* Entry = Mapping.Find(TileName);
+		if (Entry && !Entry->As.IsEmpty())
+		{
+			Features.Emplace(Index, Entry);
+			TileName = Entry->As;
+		}
+		Tiles[Index] = FName(*TileName);
 	}
 
 	for (int32 Index = 0; Index < Tiles.Num(); ++Index)
@@ -192,6 +220,14 @@ void ADungeonLevelActor::Rebuild()
 			{
 				SpawnTileActor(X, Y, *Entry);
 			}
+		}
+	}
+
+	for (const TPair<int32, const FMeshEntry*>& Feature : Features)
+	{
+		if (!Feature.Value->ActorClass.IsEmpty())
+		{
+			SpawnTileActor(Feature.Key % Width, Feature.Key / Width, *Feature.Value);
 		}
 	}
 
@@ -337,8 +373,26 @@ void ADungeonLevelActor::SpawnTileActor(int32 X, int32 Y, const FMeshEntry& Entr
 		return;
 	}
 
-	const bool bBlockedAlongX = !IsWalkable(FIntPoint(X - 1, Y)) && !IsWalkable(FIntPoint(X + 1, Y));
-	const FTransform Local(FRotator(0.0, bBlockedAlongX ? 0.0 : 90.0, 0.0), FVector((X + 0.5) * CellSize, (Y + 0.5) * CellSize, 0.0));
+	double Yaw = 0.0;
+	if (Entry.As.IsEmpty())
+	{
+		const bool bBlockedAlongX = !IsWalkable(FIntPoint(X - 1, Y)) && !IsWalkable(FIntPoint(X + 1, Y));
+		Yaw = bBlockedAlongX ? 0.0 : 90.0;
+	}
+	else
+	{
+		// Wall-mounted: face the first walkable side.
+		const FIntPoint Directions[] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+		for (const FIntPoint& Direction : Directions)
+		{
+			if (IsWalkable(FIntPoint(X, Y) + Direction))
+			{
+				Yaw = FMath::RadiansToDegrees(FMath::Atan2(double(Direction.Y), double(Direction.X)));
+				break;
+			}
+		}
+	}
+	const FTransform Local(FRotator(0.0, Yaw, 0.0), FVector((X + 0.5) * CellSize, (Y + 0.5) * CellSize, 0.0));
 	FActorSpawnParameters Params;
 	Params.Owner = this;
 	Params.ObjectFlags |= RF_Transient;

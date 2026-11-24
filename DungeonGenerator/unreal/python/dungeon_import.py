@@ -50,6 +50,8 @@ class MeshEntry:
     material: str | None = None  # replaces the mesh's first material
     color: Vec3 | None = None  # linear RGB; applied by the C++ loader only
     thin: ThinWall | None = None
+    # "as": the tile is built as this other mapping name (e.g. a torch as a wall); `mesh` is then unused.
+    as_tile: str | None = None
 
 
 @dataclass(frozen=True)
@@ -82,9 +84,16 @@ def load_mapping(data: dict) -> dict[str, MeshEntry]:
     """Checks the mapping. A value is an asset path string, or an object with "mesh" and
     optional "scale", "offset", "color" ([x, y, z] each), "material" (asset path) and
     "thin" ({"thickness", "height", "fill"?, "solid"?}; scale and offset are then not used for that tile).
+    An object with "as" (another mapping name) instead of "mesh" builds the tile as that name.
     "actor" (a class spawned per tile) is used only by the C++ loader and is ignored here."""
     mapping: dict[str, MeshEntry] = {}
     for name, value in data.items():
+        if isinstance(value, dict) and "as" in value:
+            target = value["as"]
+            if not isinstance(target, str):
+                raise ValueError(f'mapping "{name}" field "as" must be a mapping name, got {target!r}')
+            mapping[name] = MeshEntry("", as_tile=target)
+            continue
         if isinstance(value, dict):
             path = value.get("mesh")
             extras = value
@@ -107,7 +116,18 @@ def load_mapping(data: dict) -> dict[str, MeshEntry]:
     for name, entry in mapping.items():
         if entry.thin is not None and entry.thin.fill is not None and entry.thin.fill not in mapping:
             raise ValueError(f'mapping "{name}" thin "fill" names "{entry.thin.fill}", which is not in the mapping')
+        if entry.as_tile is not None:
+            target = mapping.get(entry.as_tile)
+            if target is None or target.as_tile is not None:
+                raise ValueError(f'mapping "{name}" "as" names "{entry.as_tile}", which must be a mapping entry without "as"')
     return mapping
+
+
+def resolve_aliases(level: dict, mapping: dict[str, MeshEntry]) -> dict:
+    """The level with every tile whose entry has "as" renamed to that entry, so a torch cell
+    is built, and joins its neighbours, exactly like a wall."""
+    tiles = [mapping[t].as_tile if t in mapping and mapping[t].as_tile is not None else t for t in level["tiles"]]
+    return {**level, "tiles": tiles}
 
 
 def _thin(name: str, value) -> ThinWall | None:
@@ -264,6 +284,7 @@ def _place(kind: str, x: float, y: float, entry: MeshEntry) -> Placement:
 
 def plan_placements(level: dict, mapping: dict[str, MeshEntry], cell_size: float = CELL_SIZE) -> list[Placement]:
     """Turns a level template into mesh placements. Unmapped names are skipped, not errors."""
+    level = resolve_aliases(level, mapping)
     width = level["width"]
     placements: list[Placement] = []
 

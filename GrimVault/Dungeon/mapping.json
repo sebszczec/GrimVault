@@ -1,6 +1,7 @@
 {
   "floor": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [2, 2, 0.1], "offset": [100, 100, -5], "material": "/Game/Dungeon/Cathedral/Floor/Materials/MI_Cathedral_Floor_Plain.MI_Cathedral_Floor_Plain" },
   "wall": { "mesh": "/Engine/BasicShapes/Cube.Cube", "material": "/Game/Dungeon/Cathedral/Wall/Materials/MI_Cathedral_Wall_Plain.MI_Cathedral_Wall_Plain", "thin": { "thickness": 40, "height": 250, "fill": "floor", "solid": true } },
+  "torch": { "as": "wall", "actor": "/Script/GrimVault.GrimVaultTorch" },
   "door": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [2, 2, 0.1], "offset": [100, 100, -5], "material": "/Game/Dungeon/Cathedral/Floor/Materials/MI_Cathedral_Floor_Plain.MI_Cathedral_Floor_Plain", "actor": "/Script/GrimVault.GrimVaultDoor" },
   "stairs_up": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [2, 2, 0.3], "offset": [100, 100, 15], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.1, 0.6, 0.1] },
   "stairs_down": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [2, 2, 0.3], "offset": [100, 100, 15], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.7, 0.05, 0.05] },

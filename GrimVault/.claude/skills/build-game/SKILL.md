@@ -15,12 +15,15 @@ the game also compiles the plugin.
 | File | What it owns |
 |---|---|
 | `GrimVaultCharacter` | Hero: placeholder body; isometric camera on a spring arm (55° down, 45° yaw); input actions created in code (no input assets); `Lantern` point light (2300 K, 40 cd, 14 m radius, 120 uu above the capsule centre, below the 250 uu walls) |
-| `GrimVaultGameModeBase` | Spawns lighting (sun 3 lux, sky light 1.5, unbound post-process with **manual exposure**, bias 0), the `ADungeonLevelActor` from `Dungeon/*.level.json` + `Dungeon/mapping.json`, and the player start. The startup map `/Game/Maps/Dungeon` already holds the dungeon actor and these lights (so the level shows in the editor; click **Rebuild** on the actor after editing the JSON); the game mode reuses them, rebuilds the dungeon on Play, and spawns them only in maps without them. `R` in game rebuilds the dungeon. |
+| `GrimVaultGameModeBase` | Spawns lighting (sun, sky light, unbound post-process with **manual exposure**, bias 0), the `ADungeonLevelActor` from `Dungeon/*.level.json` + `Dungeon/mapping.json`, and the player start. The startup map `/Game/Maps/Dungeon` already holds the dungeon actor and these lights (so the level shows in the editor; click **Rebuild** on the actor after editing the JSON); the game mode reuses them, rebuilds the dungeon on Play, and spawns them only in maps without them. `R` in game rebuilds the dungeon. |
 | `GrimVaultPlayerController` | Click / hold to move along a path |
 | `GrimVaultDoor` | Double door spawned on every `door` tile through the mapping's `"actor"` field: wall-material jambs filling the 360 uu gap between the neighbouring wall posts, a lintel, and two leaves on hinges. A trigger (±220 uu along the passage) swings them away from the first pawn and closes them when no pawn is left. Pieces are engine cubes; materials come from `/Game/Dungeon/Cathedral/Door` (see the tile-texture skill). Door actors are transient; the dungeon actor rebuilds itself once when the map opens in the editor, so they show without clicking **Rebuild** |
+| `GrimVaultTorch` | Fire on every `torch` tile (mapping `"as": "wall"` builds the wall; `"actor"` adds this). X axis points at the floor. `FlameAnchor` 45 uu out from the wall centre line, 165 uu up, holding two camera-facing flame cards (`Flame`, a `UMaterialBillboardComponent` playing the flipbook in `M_TorchFlame`, each with its own phase per torch), a soft `Glow` card (`M_TorchGlow`), an empty `Bracket` mesh slot for the torch model, and a `Light` (1700 K, 40 cd, 650 uu radius, 70 uu in front of the flame, shadows plus contact shadows) whose flicker in Tick also drives the cards' `Brightness`. Assets: see the tile-texture skill, "Torch fire" |
 | `DungeonPathfinder` | A* on the dungeon tile grid (8 directions, no cutting past wall corners), so click-to-move needs no NavMesh |
 
-Lighting is balanced around the 3 lux sun with fixed exposure. If you add or change lights,
+`ApplyLighting` then sets every sun to 0.5 lux with no shadows and every sky light to 0.3, also the ones saved in the map, so torches and the lantern give the light and the shadows.
+
+Lighting is balanced around the 0.5 lux sun with fixed exposure: torches are about 10 lux at 2 m. If you add or change lights,
 compare their lux at the distance that matters (point light: candela / metres²) with the sun,
 instead of guessing.
 

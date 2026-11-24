@@ -22,8 +22,10 @@ namespace
 	// Height of the pawn's centre above the floor: capsule half height plus a small gap.
 	constexpr float SpawnHeight = 110.0f;
 
-	// Sun in lux, and the manual exposure bias (EV) that suits it.
-	constexpr float SunIntensity = 3.0f;
+	// Sun in lux, sky light scale, and the manual exposure bias (EV). Kept low so torches (about 10 lux
+	// at 2 m) and the hero's lantern are the real light; the sun casts no shadows, so shadows come from them.
+	constexpr float SunIntensity = 0.5f;
+	constexpr float SkyIntensity = 0.3f;
 	constexpr float ExposureBias = 0.0f;
 }
 
@@ -48,6 +50,7 @@ void AGrimVaultGameModeBase::InitGame(const FString& MapName, const FString& Opt
 	{
 		SpawnLighting();
 	}
+	ApplyLighting();
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -117,7 +120,6 @@ void AGrimVaultGameModeBase::SpawnLighting()
 	ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0.0f, 0.0f, 5000.0f), FRotator(-55.0f, 35.0f, 0.0f));
 	UDirectionalLightComponent* SunLight = CastChecked<UDirectionalLightComponent>(Sun->GetLightComponent());
 	SunLight->SetMobility(EComponentMobility::Movable);
-	SunLight->SetIntensity(SunIntensity);
 	SunLight->SetAtmosphereSunLight(true);
 
 	AActor* Atmosphere = World->SpawnActor<ASkyAtmosphere>();
@@ -130,7 +132,6 @@ void AGrimVaultGameModeBase::SpawnLighting()
 	USkyLightComponent* SkyLight = Sky->GetLightComponent();
 	SkyLight->SetMobility(EComponentMobility::Movable);
 	SkyLight->bRealTimeCapture = true;
-	SkyLight->SetIntensity(1.5f);
 	SkyLight->RecaptureSky();
 
 	// Fixed exposure: auto exposure adapts to the dark sky around the level and washes the dungeon out.
@@ -143,4 +144,21 @@ void AGrimVaultGameModeBase::SpawnLighting()
 	Settings.AutoExposureApplyPhysicalCameraExposure = false;
 	Settings.bOverride_AutoExposureBias = true;
 	Settings.AutoExposureBias = ExposureBias;
+}
+
+void AGrimVaultGameModeBase::ApplyLighting()
+{
+	// Also for the lights placed in /Game/Maps/Dungeon, so the values here win over what the map saved.
+	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
+	{
+		ULightComponent* SunLight = It->GetLightComponent();
+		SunLight->SetIntensity(SunIntensity);
+		SunLight->SetCastShadows(false);
+	}
+	for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
+	{
+		USkyLightComponent* SkyLight = It->GetLightComponent();
+		SkyLight->SetIntensity(SkyIntensity);
+		SkyLight->SetCastShadows(false);
+	}
 }

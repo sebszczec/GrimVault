@@ -212,7 +212,7 @@ Level files are JSON with `schemaVersion: 2`. Full definition in
 | `rooms` | Room rectangles; display only |
 | `prefabs` | Prefabs placed in the level |
 
-- **Tiles:** `void`, `floor`, `wall`, `door`, `stairs_up`, `stairs_down`, `water`.
+- **Tiles:** `void`, `floor`, `wall`, `door`, `stairs_up`, `stairs_down`, `water`, `torch`. A torch is a wall with a light; generators place a few on straight walls.
 - **Markers:** `monster_pack`, `chest`, `shrine`, `barrel`, `boss`, `player_start`.
 - **Validator rules:** names must be known, there must be a down staircase, every walkable
   tile must be reachable from the player start, and markers must stand on walkable tiles.

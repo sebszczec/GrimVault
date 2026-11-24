@@ -14,6 +14,8 @@ export const TILE = {
   StairsUp: "stairs_up",
   StairsDown: "stairs_down",
   Water: "water",
+  /** A wall with a light source on the face toward its one floor neighbour. Not walkable. */
+  Torch: "torch",
 } as const;
 export type TileId = (typeof TILE)[keyof typeof TILE];
 
