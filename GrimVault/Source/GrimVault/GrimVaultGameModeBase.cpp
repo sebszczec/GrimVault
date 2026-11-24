@@ -10,6 +10,7 @@
 #include "Engine/DirectionalLight.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "GrimVaultCharacter.h"
 #include "GrimVaultPlayerController.h"
@@ -42,14 +43,33 @@ void AGrimVaultGameModeBase::InitGame(const FString& MapName, const FString& Opt
 		LevelPath = CommandLinePath;
 	}
 
-	SpawnLighting();
+	UWorld* World = GetWorld();
+	if (!TActorIterator<ADirectionalLight>(World))
+	{
+		SpawnLighting();
+	}
 
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	Dungeon = GetWorld()->SpawnActor<ADungeonLevelActor>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
-	Dungeon->LevelPath = LevelPath;
-	Dungeon->MappingPath = MappingPath;
-	Dungeon->CellSize = CellSize;
+
+	// Use the dungeon placed in the map (so it shows in the editor); spawn one only when there is none.
+	TActorIterator<ADungeonLevelActor> Placed(World);
+	if (Placed)
+	{
+		Dungeon = *Placed;
+		if (!CommandLinePath.IsEmpty())
+		{
+			Dungeon->LevelPath = LevelPath;
+		}
+	}
+	else
+	{
+		Dungeon = World->SpawnActor<ADungeonLevelActor>(FVector::ZeroVector, FRotator::ZeroRotator, Params);
+		Dungeon->LevelPath = LevelPath;
+		Dungeon->MappingPath = MappingPath;
+		Dungeon->CellSize = CellSize;
+	}
+	// Rebuild even a placed dungeon, so Play always uses the current JSON files.
 	Dungeon->Rebuild();
 
 	Start = GetWorld()->SpawnActor<APlayerStart>(GetStartLocation(), FRotator::ZeroRotator, Params);
@@ -85,12 +105,13 @@ FVector AGrimVaultGameModeBase::GetStartLocation() const
 		return Dungeon->GetPlayerStartLocation() + FVector(0.0f, 0.0f, SpawnHeight);
 	}
 	const FIntPoint Grid = Dungeon ? Dungeon->GetGridSize() : FIntPoint::ZeroValue;
-	return FVector(Grid.X * CellSize * 0.5f, Grid.Y * CellSize * 0.5f, 2000.0f);
+	const float Cell = Dungeon ? Dungeon->CellSize : CellSize;
+	return FVector(Grid.X * Cell * 0.5f, Grid.Y * Cell * 0.5f, 2000.0f);
 }
 
 void AGrimVaultGameModeBase::SpawnLighting()
 {
-	// The default map is empty, so the game supplies its own sun, sky and ambient light.
+	// Only for maps without lights; /Game/Maps/Dungeon has the same lights placed in it.
 	UWorld* World = GetWorld();
 
 	ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0.0f, 0.0f, 5000.0f), FRotator(-55.0f, 35.0f, 0.0f));
