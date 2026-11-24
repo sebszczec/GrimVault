@@ -44,7 +44,7 @@ they load the compiled packages.
 
 ## Commands
 
-Run these from the repository root.
+Run these from the `DungeonGenerator/` folder.
 
 | Command | What it does |
 |---|---|

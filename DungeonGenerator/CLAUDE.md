@@ -110,5 +110,6 @@ space void. Markers: `m` monster pack, `c` chest, `s` shrine, `b` barrel, `B` bo
 
   The store's `file` is the Save target. Open and Save As set it; Generate clears it.
 - `pnpm build` type-checks sources, not the `test/` folders; Vitest does not type-check either.
-- The Unreal C++ plugin has never been compiled. Keep its placement maths (cell corner for tiles,
-  cell centre for markers) the same as `unreal/python/dungeon_import.py`, which is tested.
+- The Unreal C++ plugin is compiled by the GrimVault editor build (see the `verify-project` skill)
+  but has no automated tests. Keep its placement maths (cell corner for tiles, cell centre for
+  markers) the same as `unreal/python/dungeon_import.py`, which is tested.

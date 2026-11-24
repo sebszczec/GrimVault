@@ -5,7 +5,8 @@ description: Run the Dungeon Generator project's checks (build, tests, Python im
 
 # Verify the project
 
-Run from the repository root. Use PowerShell on this machine, and put Node on PATH first:
+Run from `DungeonGenerator/` (the git repository root is one level up, `Grimvault/`, and also
+holds the GrimVault Unreal project). Use PowerShell on this machine, and put Node on PATH first:
 
 ```
 $env:Path = "C:\Program Files\nodejs;$env:APPDATA\npm;$env:USERPROFILE\.cargo\bin;" + $env:Path
@@ -18,7 +19,7 @@ $env:Path = "C:\Program Files\nodejs;$env:APPDATA\npm;$env:USERPROFILE\.cargo\bi
 | `packages/core`, `packages/cli`, `packages/mcp`, `apps/editor` | `pnpm build`, then `pnpm test` |
 | `apps/editor` UI or anything the desktop app shows | also `pnpm desktop:build` |
 | `unreal/python` | `python -m unittest discover -s unreal/python -p "test_*.py"` |
-| `unreal/DungeonLoader` (C++) | nothing here: the plugin is not compiled on this machine. Say so. |
+| `unreal/DungeonLoader` (C++) | the GrimVault editor build, which compiles the plugin (see below) |
 | Docs only | nothing |
 
 Run the checks in this order and stop at the first failure.
@@ -27,13 +28,20 @@ Run the checks in this order and stop at the first failure.
 2. `pnpm test`
 3. Python tests (if `unreal/python` changed)
 4. `pnpm desktop:build` (if the editor or desktop app changed; slow on the first run)
+5. GrimVault editor build (if `unreal/DungeonLoader` changed). The Unreal editor must be closed
+   (`tasklist | grep -i UnrealEditor`). Run from Bash; it ends with `Result: Succeeded`:
+   ```
+   "/c/Users/sebsz/Epic Games/UE_5.8/Engine/Build/BatchFiles/Build.bat" GrimVaultEditor Win64 Development \
+     "-Project=C:/Users/sebsz/source/repos/Grimvault/GrimVault/GrimVault.uproject" -WaitMutex -NoHotReloadFromIDE
+   ```
+   This only proves it compiles; the plugin has no automated tests. Behaviour needs Play in the editor.
 
 ## Reporting
 
 - Give each check's pass or fail, and the test counts from Vitest.
 - On failure, quote the first error with its file and line, then stop. Do not
   report success for a step that did not run.
-- Say clearly what was not checked (for example the Unreal C++ code, or manual
+- Say clearly what was not checked (for example how the plugin behaves in game, or manual
   checks in the editor window).
 
 ## Known gotchas

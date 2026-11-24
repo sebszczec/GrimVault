@@ -109,6 +109,10 @@ In `GrimVault/Dungeon/mapping.json` set the tile's `"material"` to
 and **remove `"color"`**, which would tint the texture. Keep the wall's `"thin"` block. In game,
 press **R** to reload the level. Shaders compile for a while on first open.
 
+To commit (only when the user asks), add the source images, the generated `T_*.png`, the new
+`Content/Dungeon/...` assets and `mapping.json`. Images and `.uasset` files go to Git LFS
+automatically.
+
 One tile name maps to one material, so mixing variants per cell needs loader support
 (`DungeonGenerator/unreal/DungeonLoader`), which doesn't exist yet.
 

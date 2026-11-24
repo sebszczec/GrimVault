@@ -1,0 +1,66 @@
+---
+name: build-game
+description: Build and check the GrimVault Unreal (UE 5.8) game: compile the C++ (game module plus the DungeonLoader plugin), run headless editor Python scripts, and read the editor log. Use after changing anything in GrimVault/Source or DungeonGenerator/unreal/DungeonLoader, when the user asks to build, compile or check the game, or when something in Play looks wrong and the log is needed.
+---
+
+# Build and check GrimVault
+
+The git repository root is `Grimvault/`, holding `GrimVault/` (this Unreal project) and
+`DungeonGenerator/` (the level generator, which has its own `verify-project` skill). The game
+loads the generator's `DungeonLoader` plugin through `AdditionalPluginDirectories`, so building
+the game also compiles the plugin.
+
+## Code map (`GrimVault/Source/GrimVault/`)
+
+| File | What it owns |
+|---|---|
+| `GrimVaultCharacter` | Hero: placeholder body; isometric camera on a spring arm (55° down, 45° yaw); input actions created in code (no input assets); `Lantern` point light (2300 K, 40 cd, 14 m radius, 120 uu above the capsule centre, below the 250 uu walls) |
+| `GrimVaultGameModeBase` | Spawns lighting (sun 3 lux, sky light 1.5, unbound post-process with **manual exposure**, bias 0), the `ADungeonLevelActor` from `Dungeon/*.level.json` + `Dungeon/mapping.json`, and the player start. The startup map `/Game/Maps/Dungeon` already holds the dungeon actor and these lights (so the level shows in the editor; click **Rebuild** on the actor after editing the JSON); the game mode reuses them, rebuilds the dungeon on Play, and spawns them only in maps without them. `R` in game rebuilds the dungeon. |
+| `GrimVaultPlayerController` | Click / hold to move along a path |
+| `DungeonPathfinder` | A* on the dungeon tile grid (8 directions, no cutting past wall corners), so click-to-move needs no NavMesh |
+
+Lighting is balanced around the 3 lux sun with fixed exposure. If you add or change lights,
+compare their lux at the distance that matters (point light: candela / metres²) with the sun,
+instead of guessing.
+
+## Compile
+
+The editor must be **closed**; with it open, Live Coding blocks the build. Check with
+`tasklist | grep -i UnrealEditor` and ask the user to close it. Run from **Bash**:
+```
+"/c/Users/sebsz/Epic Games/UE_5.8/Engine/Build/BatchFiles/Build.bat" GrimVaultEditor Win64 Development \
+  "-Project=C:/Users/sebsz/source/repos/Grimvault/GrimVault/GrimVault.uproject" -WaitMutex -NoHotReloadFromIDE 2>&1 | tail -15
+```
+Success ends with `Result: Succeeded`. On failure, quote the first `error C…` with file and line.
+Compiling proves nothing about behaviour; say that the user needs to press Play to check it.
+
+## Headless editor scripts
+
+For asset work (imports, materials, checks), run Python inside the editor without opening it:
+```
+"/c/Users/sebsz/Epic Games/UE_5.8/Engine/Binaries/Win64/UnrealEditor-Cmd.exe" \
+  "C:/Users/sebsz/source/repos/Grimvault/GrimVault/GrimVault.uproject" -run=pythonscript \
+  "-script=<absolute path to script.py> <args>" -unattended -nosplash -nop4 -stdout -FullStdOutLogOutput
+```
+- Use Bash. PowerShell mangles the `-script=` argument ("Brak argumentu na liście parametrów").
+- Arguments after the script path arrive in `sys.argv[1:]`.
+- Only `unreal.log_warning` lines reliably reach stdout; grep for a marker you print.
+- The editor must be closed when the script saves assets.
+- It does **not** compile shaders, so material HLSL errors only appear when the editor opens.
+- Keep throwaway scripts in the session scratchpad, not in the repo.
+
+## Logs
+
+`GrimVault/Saved/Logs/GrimVault.log` is from the last editor session; older ones are
+`GrimVault-backup-*.log`. Useful greps: `LogDungeonLoader` (level built, cell count),
+`LogMaterial` (e.g. "missing usage flag InstancedStaticMeshes"), `LogShaderCompilers`.
+Lines with `LogAutomationTest: Error: Condition failed` and `LogTemp: Error test` at startup
+are engine self-tests, not project errors. The editor log is in Polish.
+
+## Git
+
+- Commit only when the user asks.
+- `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/` and the generated `.sln`/`.slnx`
+  are ignored.
+- `.uasset`/`.umap` and images go through Git LFS automatically (`.gitattributes`); no extra
+  steps are needed.
