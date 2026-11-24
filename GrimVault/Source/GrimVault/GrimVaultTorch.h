@@ -12,13 +12,17 @@ class UMaterialInterface;
 class UNiagaraComponent;
 class UNiagaraSystem;
 class UPointLightComponent;
+class UStaticMesh;
 class UStaticMeshComponent;
 
 /**
  * Fire on a wall, spawned by ADungeonLevelActor on each "torch" tile (mapping "as": "wall" plus "actor").
- * The wall itself is built by the loader; this actor adds the flame, a warm flickering point light,
- * and an empty Bracket mesh slot for the torch model. Its origin is the cell centre at floor height
- * and its X axis points away from the wall, at the floor the torch lights.
+ * The wall itself is built by the loader; this actor adds the iron sconce (Bracket), the flame and a warm
+ * flickering point light. Its origin is the cell centre at floor height and its X axis points away from
+ * the wall, at the floor the torch lights.
+ *
+ * SM_Cathedral_Torch has its pivot at the flame base and its wall plate FlameOut - 20 uu behind it, so
+ * the Bracket sits at the anchor with no offset. It is built by ue_build_torch.py.
  *
  * The flame and the thin smoke above it are Niagara particle systems (NS_TorchFire, NS_TorchSmoke), over
  * a soft M_TorchGlow halo whose brightness follows the light's flicker. The systems and materials are
@@ -48,6 +52,10 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Torch")
 	TSoftObjectPtr<UMaterialInterface> GlowMaterial;
 
+	/** The sconce model; its pivot is the flame base, so it hangs from FlameAnchor as is. */
+	UPROPERTY(EditAnywhere, Category = "Torch")
+	TSoftObjectPtr<UStaticMesh> BracketMesh;
+
 	/** Distance from the wall's centre line to the flame: half the wall thickness plus the bracket's reach. */
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0"))
 	float FlameOut = 45.0f;
@@ -55,6 +63,11 @@ private:
 	/** Height of the flame's base above the floor; below the 250 uu wall top, so it reads from the high camera. */
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0"))
 	float FlameHeight = 165.0f;
+
+	/** The fire, smoke and glow start this far above the anchor: flame sprites spawn centred on their
+	 *  origin, so without it their lower half would cover the basket and handle. */
+	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0"))
+	float FireLift = 14.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "1.0"))
 	float GlowSize = 110.0f;
@@ -86,7 +99,6 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Torch")
 	TObjectPtr<USceneComponent> FlameAnchor;
 
-	/** Empty until the torch model exists; set its mesh and place it relative to FlameAnchor. */
 	UPROPERTY(VisibleAnywhere, Category = "Torch")
 	TObjectPtr<UStaticMeshComponent> Bracket;
 

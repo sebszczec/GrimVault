@@ -5,6 +5,7 @@
 #include "Components/MaterialBillboardComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
@@ -30,7 +31,7 @@ namespace
 		T* Asset = Path.LoadSynchronous();
 		if (!Asset)
 		{
-			UE_LOG(LogGrimVaultTorch, Warning, TEXT("Asset not found: %s (run ue_build_fire.py)"), *Path.ToString());
+			UE_LOG(LogGrimVaultTorch, Warning, TEXT("Asset not found: %s (run ue_build_fire.py / ue_build_torch.py)"), *Path.ToString());
 		}
 		return Asset;
 	}
@@ -51,6 +52,7 @@ AGrimVaultTorch::AGrimVaultTorch()
 	FireSystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Dungeon/FX/NS_TorchFire.NS_TorchFire")));
 	SmokeSystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Dungeon/FX/NS_TorchSmoke.NS_TorchSmoke")));
 	GlowMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Dungeon/FX/M_TorchGlow.M_TorchGlow")));
+	BracketMesh = TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(TEXT("/Game/Dungeon/Cathedral/Torch/SM_Cathedral_Torch.SM_Cathedral_Torch")));
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 
@@ -113,11 +115,14 @@ void AGrimVaultTorch::Layout()
 	Light->SetAttenuationRadius(Radius);
 	Light->SetTemperature(Temperature);
 
+	Bracket->SetStaticMesh(LoadFx(BracketMesh));
+
 	// The fire rises from the anchor and the smoke from just above its tips; the glow sits around the flame's body.
 	Fire->SetAsset(LoadFx(FireSystem));
 	Smoke->SetAsset(LoadFx(SmokeSystem));
-	Smoke->SetRelativeLocation(FVector(0.0f, 0.0f, 55.0f));
-	Glow->SetRelativeLocation(FVector(0.0f, 0.0f, 30.0f));
+	Fire->SetRelativeLocation(FVector(0.0f, 0.0f, FireLift));
+	Smoke->SetRelativeLocation(FVector(0.0f, 0.0f, FireLift + 55.0f));
+	Glow->SetRelativeLocation(FVector(0.0f, 0.0f, FireLift + 30.0f));
 
 	GlowInstance = nullptr;
 	TArray<FMaterialSpriteElement> GlowCards;

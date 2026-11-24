@@ -1,0 +1,25 @@
+{
+  "resource": "text-to-image",
+  "task": {
+    "id": "01a20ee8-d06c-7563-a9ae-b9929ba84643",
+    "type": "text-to-image",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "preceding_tasks": 0,
+    "created_at": 1795546468709,
+    "started_at": 1795546468735,
+    "finished_at": 1795546505819,
+    "expires_at": 1795805705819,
+    "image_urls": [
+      "https://assets.meshy.ai/30a4ad97-b7f3-4182-9937-df3e0a03917f/uploads/image_01a20ee8-d06c-7563-a9ae-b9929ba84643_0.png?Expires=1795805705&Signature=bJJhaLNj4u-0yAIqQF94hRUxSxpQe1TxuhlyYDstQcP0xtUWG~KwyDEDgeWIisCG8pxPYZmr2uSKnM-4k0-h77XnFOdCfHgNth-vezwamPYxkDHXlsKjuMm0rF6DQgvTco9~6z~I0I3NbjL8T2mewUsRV-YDK4RkycglcF77XI~cP97IXNIapuqEn2xTPVashxSIEG0AhEumDCizIxPp7ESGTB5zIOSCvwdavHFgaSJAtS4XSMFBrtIZjLHBZTS7EX3zZPPbHmmz7-BEN2ZBkVCbjcLxWFcl4X1-VF6z1ROYPucmGEchCFD4WS0O-s5V6x7XLbvqupv8oC2Nfmqfnw__&Key-Pair-Id=K1VGYTHIYLM9UM"
+    ],
+    "consumed_credits": 9,
+    "ai_model": "gpt-image-2-5-flare",
+    "prompt": "Single game prop: a gothic wall-mounted torch sconce for a desecrated underground cathedral, dark fantasy. A hand-forged pitted black iron wall plate (Black Iron #26262A) shaped like a pointed gothic arch with an invented unreadable demonic sigil, a thick curved iron arm reaching forward and up, holding a short rotten black oak torch handle (#3A2A1E) bound with iron bands, topped by an open iron cage basket full of charred cloth wrappings and soot, unlit, no flame, no fire, no smoke. Old, worn, rust bleeding at the joints, dried wax drips, tarnished gold rivets (#7A6230) on the plate. Chunky readable silhouette, simple low-poly friendly shapes, no thin wires. Whole object visible, three-quarter view from the front-left and slightly above, centered, isolated on plain flat mid grey background, soft even studio light, no shadows. Negative: flame, fire, glow, bright colors, cartoon, clean, modern, text, letters, watermark, background scene, wall."
+  },
+  "saved_files": [
+    "C:\\Users\\sebsz\\source\\repos\\Grimvault\\GrimVault\\Dungeon\\Art\\Cathedral\\Torch\\meshy_output\\torch-ref\\image_0.png"
+  ],
+  "skipped": [],
+  "downloaded_at": "2026-11-24T18:55:13.997Z"
+}

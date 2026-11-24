@@ -175,6 +175,26 @@ live in `/Game/Dungeon/FX`; build them with (same commandlet as above, GrimVault
   for shaders, then `AutomationLibrary.take_high_res_screenshot`. Particles run in the editor viewport.
   From Git Bash, prefix with `MSYS_NO_PATHCONV=1` so `/Game/Maps/Dungeon` is not rewritten.
 
+## Torch model
+
+The sconce (`Bracket` on `AGrimVaultTorch`) is `/Game/Dungeon/<Theme>/Torch/SM_<Theme>_Torch` with
+`MI_<Theme>_Torch`. Sources live in `Dungeon/Art/<Theme>/Torch/`: the Meshy job (`meshy_output/`, reference
+image and raw GLB with its `meta.json` task trail), then `SM_<Theme>_Torch.fbx` and `T_<Theme>_Torch_{D,N,MR}.png`
+made from the GLB with Blender (global `blender` skill). Rules for the FBX:
+- Pivot at the flame base (centre of the basket), +X away from the wall, Z up, metres.
+- The wall plate's back is `FlameOut - 20` = 25 uu behind the pivot (wall half-thickness is 20), so the
+  mesh needs no offset. Cathedral's model is 67 uu tall; its basket prongs end ~5 uu above the pivot.
+- LOD group LOD0/1/2 (3041/1519/759 tris), lightmap UVs in channel 1, no collision (the component has none).
+- `MR` is glTF metallic-roughness (G roughness, B metallic); the normal map is OpenGL, so the import
+  flips green.
+
+Import (editor closed, same commandlet as above):
+```
+... -script=.../scripts/ue_build_torch.py --theme <Theme> [--rebuild]
+```
+It prints `TORCH_BUILD_OK ... lod_tris=[...]` with the bounds in uu. The master has `Color`,
+`MetallicScale` and `RoughnessScale`; tune them on the instance (kept on re-import).
+
 ## Known problems
 
 | Symptom | Cause / fix |
