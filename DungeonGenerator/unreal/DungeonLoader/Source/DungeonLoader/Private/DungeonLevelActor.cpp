@@ -86,6 +86,7 @@ void ADungeonLevelActor::PostRegisterAllComponents()
 
 void ADungeonLevelActor::Rebuild()
 {
+	++BuildVersion;
 	ClearComponents();
 	bHasPlayerStart = false;
 	GridSize = FIntPoint::ZeroValue;

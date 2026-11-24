@@ -8,7 +8,6 @@
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
-#include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -33,10 +32,6 @@ namespace
 	// Isometric view: looking down at 55 degrees, rotated 45 degrees so the grid reads as diamonds.
 	const FRotator CameraRotation(-55.0f, 45.0f, 0.0f);
 	const FRotator OverviewRotation(-85.0f, 45.0f, 0.0f);
-
-	// On-screen message keys, so each line is replaced instead of stacking.
-	constexpr int32 HelpMessageKey = 1001;
-	constexpr int32 StatusMessageKey = 1002;
 }
 
 AGrimVaultCharacter::AGrimVaultCharacter()
@@ -104,20 +99,6 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	Camera->SetupAttachment(CameraArm, USpringArmComponent::SocketName);
 	Camera->bUsePawnControlRotation = false;
 	Camera->SetFieldOfView(50.0f);
-}
-
-void AGrimVaultCharacter::BeginPlay()
-{
-	Super::BeginPlay();
-
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(HelpMessageKey, 1.0e6f, FColor::White,
-			TEXT("Left click / hold: move | WASD move | Shift fast | Space jump | Wheel zoom\n")
-			TEXT("F fly / walk (fly passes through walls) | Q/E down/up while flying\n")
-			TEXT("M top-down overview | R reload level file and return to start"));
-	}
-	ShowStatus();
 }
 
 void AGrimVaultCharacter::NotifyControllerChanged()
@@ -269,14 +250,12 @@ void AGrimVaultCharacter::ToggleFly()
 		Movement->SetMovementMode(MOVE_Falling);
 	}
 	ApplySpeeds();
-	ShowStatus();
 }
 
 void AGrimVaultCharacter::ToggleOverview()
 {
 	bOverview = !bOverview;
 	ApplyCamera();
-	ShowStatus();
 }
 
 void AGrimVaultCharacter::ReloadLevel()
@@ -302,14 +281,4 @@ void AGrimVaultCharacter::ApplyCamera()
 {
 	CameraArm->SetRelativeRotation(bOverview ? OverviewRotation : CameraRotation);
 	CameraArm->TargetArmLength = bOverview ? OverviewArmLength : ArmLength;
-}
-
-void AGrimVaultCharacter::ShowStatus() const
-{
-	if (GEngine)
-	{
-		const FString Status = FString::Printf(TEXT("Mode: %s%s"),
-			bFlying ? TEXT("FLY") : TEXT("WALK"), bOverview ? TEXT(" | overview") : TEXT(""));
-		GEngine->AddOnScreenDebugMessage(StatusMessageKey, 1.0e6f, FColor::Yellow, Status);
-	}
 }

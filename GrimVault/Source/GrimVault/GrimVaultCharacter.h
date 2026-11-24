@@ -30,9 +30,6 @@ public:
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void NotifyControllerChanged() override;
 
-protected:
-	virtual void BeginPlay() override;
-
 private:
 	void CreateInput();
 
@@ -47,7 +44,6 @@ private:
 
 	void ApplySpeeds();
 	void ApplyCamera();
-	void ShowStatus() const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<USpringArmComponent> CameraArm;

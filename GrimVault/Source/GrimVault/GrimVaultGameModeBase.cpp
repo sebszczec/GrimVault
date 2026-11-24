@@ -13,6 +13,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "GrimVaultCharacter.h"
+#include "GrimVaultHUD.h"
 #include "GrimVaultPlayerController.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -33,6 +34,7 @@ AGrimVaultGameModeBase::AGrimVaultGameModeBase()
 {
 	DefaultPawnClass = AGrimVaultCharacter::StaticClass();
 	PlayerControllerClass = AGrimVaultPlayerController::StaticClass();
+	HUDClass = AGrimVaultHUD::StaticClass();
 }
 
 void AGrimVaultGameModeBase::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)

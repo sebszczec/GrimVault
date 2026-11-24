@@ -16,6 +16,7 @@ the game also compiles the plugin.
 |---|---|
 | `GrimVaultCharacter` | Hero: placeholder body; isometric camera on a spring arm (55° down, 45° yaw); input actions created in code (no input assets); `Lantern` point light (2300 K, 40 cd, 14 m radius, 120 uu above the capsule centre, below the 250 uu walls) |
 | `GrimVaultGameModeBase` | Spawns lighting (sun, sky light, unbound post-process with **manual exposure**, bias 0), the `ADungeonLevelActor` from `Dungeon/*.level.json` + `Dungeon/mapping.json`, and the player start. The startup map `/Game/Maps/Dungeon` already holds the dungeon actor and these lights (so the level shows in the editor; click **Rebuild** on the actor after editing the JSON); the game mode reuses them, rebuilds the dungeon on Play, and spawns them only in maps without them. `R` in game rebuilds the dungeon. |
+| `GrimVaultHUD` | Canvas HUD (no widget assets), set as `HUDClass` by the game mode: FPS top-left (refreshed 4×/s; amber under 60, red under 30) and a 260 px minimap top-right (scaled from 1080p). The minimap shows only cells within `RevealRadius` (6) of where the hero has been, resets when `ADungeonLevelActor::GetBuildVersion()` changes (R), turns with the camera yaw (screen up = map up, drawn as one triangle list) and scales the level to fit, and marks torches (from the `GrimVaultTorch` actors, since the grid reports them as walls) and the hero (pulsing dot). There is no on-screen help text |
 | `GrimVaultPlayerController` | Click / hold to move along a path |
 | `GrimVaultDoor` | Double door spawned on every `door` tile through the mapping's `"actor"` field: wall-material jambs filling the 360 uu gap between the neighbouring wall posts, a lintel, and two leaves on hinges. A trigger (±220 uu along the passage) swings them away from the first pawn and closes them when no pawn is left. Pieces are engine cubes; materials come from `/Game/Dungeon/Cathedral/Door` (see the tile-texture skill). Door actors are transient; the dungeon actor rebuilds itself once when the map opens in the editor, so they show without clicking **Rebuild** |
 | `GrimVaultTorch` | Fire on every `torch` tile (mapping `"as": "wall"` builds the wall; `"actor"` adds this). X axis points at the floor. `FlameAnchor` 45 uu out from the wall centre line, 165 uu up, holding two camera-facing flame cards (`Flame`, a `UMaterialBillboardComponent` playing the flipbook in `M_TorchFlame`, each with its own phase per torch), a soft `Glow` card (`M_TorchGlow`), an empty `Bracket` mesh slot for the torch model, and a `Light` (1700 K, 40 cd, 650 uu radius, 70 uu in front of the flame, shadows plus contact shadows) whose flicker in Tick also drives the cards' `Brightness`. Assets: see the tile-texture skill, "Torch fire" |
@@ -52,6 +53,10 @@ For asset work (imports, materials, checks), run Python inside the editor withou
 - The editor must be closed when the script saves assets.
 - It does **not** compile shaders, so material HLSL errors only appear when the editor opens.
 - Keep throwaway scripts in the session scratchpad, not in the repo.
+- To see the game with its HUD: open the full editor with `-ExecCmds="py <script>"` (prefix `MSYS_NO_PATHCONV=1`
+  in Bash). The script registers a slate tick callback: `LevelEditorSubsystem.editor_request_begin_play()`, wait
+  ~60 s for shaders, run `shot showui` in the PIE world, then `quit_editor()`. The PNG lands in
+  `Saved/Screenshots/WindowsEditor/` and shows the whole editor window.
 
 ## Logs
 

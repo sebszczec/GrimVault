@@ -58,6 +58,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	bool HasPlayerStart() const { return bHasPlayerStart; }
 
+	/** Goes up by one on every Rebuild, so viewers of the grid (e.g. a minimap) can tell it changed. */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	int32 GetBuildVersion() const { return BuildVersion; }
+
 	/** Level size in cells, as of the last Rebuild. */
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	FIntPoint GetGridSize() const { return GridSize; }
@@ -145,4 +149,5 @@ private:
 	FVector PlayerStartLocation = FVector::ZeroVector;
 	bool bHasPlayerStart = false;
 	FIntPoint GridSize = FIntPoint::ZeroValue;
+	int32 BuildVersion = 0;
 };
