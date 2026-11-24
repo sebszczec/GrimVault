@@ -25,6 +25,10 @@
 		{
 			"Name": "DungeonLoader",
 			"Enabled": true
+		},
+		{
+			"Name": "Niagara",
+			"Enabled": true
 		}
 	],
 	"AdditionalPluginDirectories": [

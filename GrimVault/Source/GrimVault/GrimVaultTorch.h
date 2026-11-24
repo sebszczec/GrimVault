@@ -9,6 +9,8 @@
 class UMaterialBillboardComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
+class UNiagaraComponent;
+class UNiagaraSystem;
 class UPointLightComponent;
 class UStaticMeshComponent;
 
@@ -18,9 +20,9 @@ class UStaticMeshComponent;
  * and an empty Bracket mesh slot for the torch model. Its origin is the cell centre at floor height
  * and its X axis points away from the wall, at the floor the torch lights.
  *
- * The flame is two camera-facing cards playing the flipbook in M_TorchFlame, each starting on a
- * different frame so the fire has depth, over a soft M_TorchGlow halo. The flame's brightness follows
- * the light's flicker. Materials are built by .claude/skills/tile-texture/scripts/ue_build_fire.py.
+ * The flame and the thin smoke above it are Niagara particle systems (NS_TorchFire, NS_TorchSmoke), over
+ * a soft M_TorchGlow halo whose brightness follows the light's flicker. The systems and materials are
+ * built by .claude/skills/tile-texture/scripts/ue_build_fire.py.
  */
 UCLASS()
 class GRIMVAULT_API AGrimVaultTorch : public AActor
@@ -34,11 +36,14 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 private:
-	/** Places the anchor and light, and builds the flame cards, from the properties below. */
+	/** Places the anchor, light and glow, and sets the particle systems, from the properties below. */
 	void Layout();
 
 	UPROPERTY(EditAnywhere, Category = "Torch")
-	TSoftObjectPtr<UMaterialInterface> FlameMaterial;
+	TSoftObjectPtr<UNiagaraSystem> FireSystem;
+
+	UPROPERTY(EditAnywhere, Category = "Torch")
+	TSoftObjectPtr<UNiagaraSystem> SmokeSystem;
 
 	UPROPERTY(EditAnywhere, Category = "Torch")
 	TSoftObjectPtr<UMaterialInterface> GlowMaterial;
@@ -51,14 +56,6 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0"))
 	float FlameHeight = 165.0f;
 
-	/** Size of the main flame card (one flipbook frame); the flame fills about 70% of it. */
-	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "1.0"))
-	float FlameSize = 90.0f;
-
-	/** Flame card emissive multiplier. Above ~2 the flame's colours clip to a white blob. */
-	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0"))
-	float FlameBoost = 1.3f;
-
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "1.0"))
 	float GlowSize = 110.0f;
 
@@ -66,7 +63,7 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0"))
 	float LightOut = 70.0f;
 
-	/** Average brightness in candelas: 40 cd is about 10 lux at 2 m, twenty times the 0.5 lux sun. */
+	/** Average brightness in candelas: 40 cd is about 10 lux at 2 m, well above the dim blue sun (4 lux before its tint). */
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0"))
 	float Intensity = 40.0f;
 
@@ -75,9 +72,9 @@ private:
 	float Radius = 650.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "1000.0", ClampMax = "12000.0"))
-	float Temperature = 1700.0f;
+	float Temperature = 2000.0f;
 
-	/** Flicker depth as a fraction of Intensity. The flame cards follow it at half depth. */
+	/** Flicker depth as a fraction of Intensity. The glow follows it at half depth. */
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0", ClampMax = "1.0"))
 	float Flicker = 0.25f;
 
@@ -85,7 +82,7 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0"))
 	float Sway = 3.0f;
 
-	/** The flame's base point; the cards and light hang from it. */
+	/** The flame's base point; the particles, glow and light hang from it. */
 	UPROPERTY(VisibleAnywhere, Category = "Torch")
 	TObjectPtr<USceneComponent> FlameAnchor;
 
@@ -94,7 +91,10 @@ private:
 	TObjectPtr<UStaticMeshComponent> Bracket;
 
 	UPROPERTY(VisibleAnywhere, Category = "Torch")
-	TObjectPtr<UMaterialBillboardComponent> Flame;
+	TObjectPtr<UNiagaraComponent> Fire;
+
+	UPROPERTY(VisibleAnywhere, Category = "Torch")
+	TObjectPtr<UNiagaraComponent> Smoke;
 
 	UPROPERTY(VisibleAnywhere, Category = "Torch")
 	TObjectPtr<UMaterialBillboardComponent> Glow;
@@ -102,9 +102,9 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Torch")
 	TObjectPtr<UPointLightComponent> Light;
 
-	/** Per-torch instances (own Phase, shared Brightness), so torches don't burn in step. */
+	/** The glow's per-torch instance, whose Brightness follows the flicker. */
 	UPROPERTY(Transient)
-	TArray<TObjectPtr<UMaterialInstanceDynamic>> FlameInstances;
+	TObjectPtr<UMaterialInstanceDynamic> GlowInstance;
 
 	/** Random per torch (from its position, so it is stable across rebuilds). */
 	float Phase = 0.0f;

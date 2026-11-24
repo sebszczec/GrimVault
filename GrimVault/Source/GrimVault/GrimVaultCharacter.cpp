@@ -77,7 +77,7 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	Lantern->SetIntensity(40.0f);
 	Lantern->SetAttenuationRadius(1400.0f);
 	Lantern->SetUseTemperature(true);
-	Lantern->SetTemperature(2300.0f);
+	Lantern->SetTemperature(3000.0f);
 	Lantern->SetSourceRadius(8.0f);
 	Lantern->SetCastShadows(true);
 	// The body would otherwise throw a dark disc on the floor right under the light.

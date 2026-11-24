@@ -108,8 +108,8 @@ Masters:
   height map (`HeightRatio` 0.04, `MinSteps`/`MaxSteps`).
 - **Wall:** a face texture on the sides (`FaceWorldSize` 400, world XZ or YZ by face direction,
   courses continuous across pieces) and a top texture on the caps (`TopWorldSize` 300). No parallax.
-  `FaceTint` (0.90, 0.92, 1.00) and `TopTint` (0.35, 0.38, 0.48) keep faces mid and cool and tops
-  dark and cold, so walls and enclosed solid areas recede against the warm floor.
+  `FaceTint` (0.95, 1.00, 1.12) and `TopTint` (0.06, 0.065, 0.09) keep faces pale and cool and tops
+  near black (blue-black under the cold sky), so walls and enclosed solid areas read apart from the floor.
 
 ## 4. Hook into the level
 
@@ -145,27 +145,34 @@ slab with `"actor": "/Script/GrimVault.GrimVaultDoor"`.
 ## Torch fire
 
 `torch` tiles are walls with an `AGrimVaultTorch` actor (`Source/GrimVault/GrimVaultTorch`). The flame
-is camera-facing cards (no particles), so nothing needs setting by hand. FX assets live in
-`/Game/Dungeon/FX`; build them with (same commandlet as above):
+and smoke are Niagara particle systems, built by script, so nothing needs setting by hand. FX assets
+live in `/Game/Dungeon/FX`; build them with (same commandlet as above, GrimVault module built first):
 ```
-... -script=.../scripts/ue_build_fire.py [--flipbook Dungeon/Art/FX/T_TorchFlame_Flipbook.png] [--frames 4]
+... -script=.../scripts/ue_build_fire.py [--fire-sheet Dungeon/Art/FX/T_FirePuffs.png] [--smoke-sheet Dungeon/Art/FX/T_SmokePuffs.png] [--frames 4]
 ```
-- Source sheet: `Dungeon/Art/FX/`, a frames × frames grid (default 4×4) on pure black, read left to
-  right, top to bottom, each flame centred with its base near the bottom of its cell. Convert a JPEG to
-  PNG with the black point lifted to ~6 first, or JPEG noise shows as a grey square under additive blending.
-- `T_TorchFlame_Flipbook`: sRGB, Effects group, `never_stream`.
-- `M_TorchFlame`: unlit, additive. Plays the sheet with `Time` × `FPS` (14), cross-fading frames,
-  offset by the per-torch `Phase`; × `EmissiveBoost` × `Brightness` (driven by the light flicker), with a
-  15 uu depth fade where it meets walls. `M_TorchGlow`: radial halo, `Color` × `GlowStrength` × `Brightness`.
-  Both are rebuilt on every run; the actor sets the parameters per torch.
-- Tuning is on the actor (`FlameSize` 90, `FlameBoost` 1.3, `GlowSize` 110, `Intensity` 40 cd, `LightOut` 70).
-  `FlameBoost` above ~2 clips the flame to a white blob; the light closer than ~70 uu to the wall face
-  blows the wall out.
+- `NS_TorchFire` (additive puffs rising in a narrow cone, yellow → orange → red) and `NS_TorchSmoke`
+  (a few grey translucent puffs drifting up and off the wall) are lightweight (stateless) emitters
+  copied from Niagara's `FountainLightweight` template. Python cannot reach their settings, so the
+  script writes them as text through `unreal.GrimVaultEditorTools`; every module it does not list is
+  switched off. Tune spawn rate, lifetime, size, speed and the colour curve in `build_fire` / `build_smoke`
+  and rerun. An existing system is updated in place, so a property removed from the script keeps its
+  old value until the asset is deleted.
+- Puff sheets: `Dungeon/Art/FX/T_FirePuffs.png` and `T_SmokePuffs.png`, a frames × frames grid of white
+  shapes on pure black (brightness = density; the particle colours it). Each particle shows a random
+  cell. Imported linear, `TC_GRAYSCALE`, Effects group, `never_stream`, and sampled as Linear Grayscale
+  (plain Grayscale fails to compile and the sprites turn into grey checker squares). With no file the
+  material uses a procedural noise puff. The current sheets are generated placeholders.
+- `M_TorchGlow`: radial halo, `Color` × `GlowStrength` × `Brightness` (driven by the light flicker).
+- Light tuning is on the actor (`GlowSize` 110, `Intensity` 40 cd, `LightOut` 70). The light closer than
+  ~70 uu to the wall face blows the wall out. Fire colours much above ~3 add up to a white blob.
+- `.uasset` files are LFS "lockable", so git leaves them read-only; the script clears that flag on the
+  FX folder before saving.
 - To check the look without Play: open the editor with
   `-ExecCmds="py <script>"` (not `-ExecutePythonScript`, which quits at once), find torches with
   `GameplayStatics.get_all_actors_of_class` (the editor actor list skips the loader's transient actors),
   set the viewport with `UnrealEditorSubsystem.set_level_viewport_camera_info` (pitch -55, yaw 45,
-  1600 uu back, like the game camera), wait ~80 s for shaders, then `AutomationLibrary.take_high_res_screenshot`.
+  1600 uu back, like the game camera; pitch -12, 260 uu back for a close-up of the flame), wait ~80 s
+  for shaders, then `AutomationLibrary.take_high_res_screenshot`. Particles run in the editor viewport.
   From Git Bash, prefix with `MSYS_NO_PATHCONV=1` so `/Game/Maps/Dungeon` is not rewritten.
 
 ## Known problems
@@ -175,7 +182,7 @@ is camera-facing cards (no particles), so nothing needs setting by hand. FX asse
 | Grey checker tile | Material lacks `used_with_instanced_static_meshes` (log: "missing usage flag InstancedStaticMeshes"). The build script sets it; any hand-made tile material needs it too. |
 | Tiles blurry on first Play, sharp after zooming in or on later plays | Texture streaming: world-aligned UVs fool the streamer's mesh-UV estimate, and tiles spawn at runtime. The build script sets `never_stream` on every tile texture; textures added by hand need it too. |
 | Floor looks like fine gravel | Texture squeezed into one 2 m tile. Use world-aligned UVs and raise `TextureWorldSize`. |
-| Walls blend into the floor | Hue and value contrast. The source albedos are all grey, ~60 luminance. Cathedral uses a warm, lighter floor (`Color` (0.95, 0.78, 0.60)), cool mid faces (`FaceTint` (0.90, 0.92, 1.00)) and dark cold tops (`TopTint` (0.35, 0.38, 0.48)). Light tops make solid areas look like raised floor. |
+| Walls blend into the floor | Hue and value contrast. The source albedos are all grey, ~60 luminance. Cathedral uses three value steps: a dark, nearly neutral floor (`Color` (0.55, 0.50, 0.47)), pale cool faces (`FaceTint` (0.95, 1.00, 1.12)) and near-black tops (`TopTint` (0.06, 0.065, 0.09)). The warmth comes from the torch light, not the floor tint; a warm floor under amber light turns the same orange as the lit faces. Light tops make solid areas look like raised floor. Check with a Play screenshot and sample pixels: unlit floor ≈ RGB 14, tops ≈ 5, lit faces clearly above the floor next to them. |
 | Floor looks flat | Raise `HeightRatio` (0.06–0.1). It is relatively weaker when `TextureWorldSize` is large. |
 | Gaps look like they float above the stones as the camera moves | Floor parallax direction doesn't match the cube's tangents. Flip V in the `WorldXY_UV` custom node (`float2(P.x, -P.y)`) and the normal's `-T.y`. |
 | Lighting on bumps looks inverted on some wall sides | Check the sign conventions in the `WallNormalWS` custom node. |

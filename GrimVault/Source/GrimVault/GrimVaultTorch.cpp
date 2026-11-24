@@ -6,6 +6,8 @@
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogGrimVaultTorch, Log, All);
 
@@ -22,14 +24,23 @@ namespace
 		return Element;
 	}
 
-	UMaterialInterface* LoadMaterial(const TSoftObjectPtr<UMaterialInterface>& Path)
+	template <typename T>
+	T* LoadFx(const TSoftObjectPtr<T>& Path)
 	{
-		UMaterialInterface* Material = Path.LoadSynchronous();
-		if (!Material)
+		T* Asset = Path.LoadSynchronous();
+		if (!Asset)
 		{
-			UE_LOG(LogGrimVaultTorch, Warning, TEXT("Material not found: %s (run ue_build_fire.py)"), *Path.ToString());
+			UE_LOG(LogGrimVaultTorch, Warning, TEXT("Asset not found: %s (run ue_build_fire.py)"), *Path.ToString());
 		}
-		return Material;
+		return Asset;
+	}
+
+	UNiagaraComponent* CreateParticles(AActor* Owner, USceneComponent* Parent, FName Name)
+	{
+		UNiagaraComponent* Particles = Owner->CreateDefaultSubobject<UNiagaraComponent>(Name);
+		Particles->SetupAttachment(Parent);
+		Particles->SetCastShadow(false);
+		return Particles;
 	}
 }
 
@@ -37,7 +48,8 @@ AGrimVaultTorch::AGrimVaultTorch()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
-	FlameMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Dungeon/FX/M_TorchFlame.M_TorchFlame")));
+	FireSystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Dungeon/FX/NS_TorchFire.NS_TorchFire")));
+	SmokeSystem = TSoftObjectPtr<UNiagaraSystem>(FSoftObjectPath(TEXT("/Game/Dungeon/FX/NS_TorchSmoke.NS_TorchSmoke")));
 	GlowMaterial = TSoftObjectPtr<UMaterialInterface>(FSoftObjectPath(TEXT("/Game/Dungeon/FX/M_TorchGlow.M_TorchGlow")));
 
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
@@ -49,9 +61,8 @@ AGrimVaultTorch::AGrimVaultTorch()
 	Bracket->SetupAttachment(FlameAnchor);
 	Bracket->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
-	Flame = CreateDefaultSubobject<UMaterialBillboardComponent>(TEXT("Flame"));
-	Flame->SetupAttachment(FlameAnchor);
-	Flame->SetCastShadow(false);
+	Fire = CreateParticles(this, FlameAnchor, TEXT("Fire"));
+	Smoke = CreateParticles(this, FlameAnchor, TEXT("Smoke"));
 
 	Glow = CreateDefaultSubobject<UMaterialBillboardComponent>(TEXT("Glow"));
 	Glow->SetupAttachment(FlameAnchor);
@@ -84,9 +95,9 @@ void AGrimVaultTorch::Tick(float DeltaSeconds)
 	// A slow breath, a faster waver and noise for the irregular gutter of a real flame; together about -1..1.
 	const float Wave = 0.35f * FMath::Sin(T * 2.3f) + 0.25f * FMath::Sin(T * 7.1f + 1.3f) + 0.4f * FMath::PerlinNoise1D(T * 9.0f);
 	Light->SetIntensity(Intensity * FMath::Max(0.0f, 1.0f + Flicker * Wave));
-	for (UMaterialInstanceDynamic* Instance : FlameInstances)
+	if (GlowInstance)
 	{
-		Instance->SetScalarParameterValue(TEXT("Brightness"), 1.0f + 0.5f * Flicker * Wave);
+		GlowInstance->SetScalarParameterValue(TEXT("Brightness"), 1.0f + 0.5f * Flicker * Wave);
 	}
 
 	const FVector Offset(0.0f, FMath::PerlinNoise1D(T * 3.0f + 17.0f), FMath::PerlinNoise1D(T * 3.7f + 41.0f));
@@ -96,41 +107,24 @@ void AGrimVaultTorch::Tick(float DeltaSeconds)
 void AGrimVaultTorch::Layout()
 {
 	FlameAnchor->SetRelativeLocation(FVector(FlameOut, 0.0f, FlameHeight));
-	LightRest = FVector(LightOut, 0.0f, FlameSize * 0.35f);
+	LightRest = FVector(LightOut, 0.0f, 30.0f);
 	Light->SetRelativeLocation(LightRest);
 	Light->SetIntensity(Intensity);
 	Light->SetAttenuationRadius(Radius);
 	Light->SetTemperature(Temperature);
 
-	// The sheet's flames stand on the bottom of each frame, so lift the cards by about half their size.
-	Flame->SetRelativeLocation(FVector(0.0f, 0.0f, FlameSize * 0.42f));
-	Glow->SetRelativeLocation(FVector(0.0f, 0.0f, FlameSize * 0.3f));
+	// The fire rises from the anchor and the smoke from just above its tips; the glow sits around the flame's body.
+	Fire->SetAsset(LoadFx(FireSystem));
+	Smoke->SetAsset(LoadFx(SmokeSystem));
+	Smoke->SetRelativeLocation(FVector(0.0f, 0.0f, 55.0f));
+	Glow->SetRelativeLocation(FVector(0.0f, 0.0f, 30.0f));
 
-	FlameInstances.Reset();
-	TArray<FMaterialSpriteElement> FlameCards;
-	if (UMaterialInterface* Material = LoadMaterial(FlameMaterial))
-	{
-		// A full-size card and a smaller, dimmer one half a cycle later: overlapping flames read as one
-		// fuller fire, and the dim one keeps the sum from clipping to white.
-		const float Sizes[] = { FlameSize, FlameSize * 0.75f };
-		const float Boosts[] = { FlameBoost, FlameBoost * 0.5f };
-		for (int32 Index = 0; Index < 2; ++Index)
-		{
-			UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Material, this);
-			Instance->SetScalarParameterValue(TEXT("Phase"), FMath::Frac(Phase + Index * 0.5f));
-			Instance->SetScalarParameterValue(TEXT("EmissiveBoost"), Boosts[Index]);
-			FlameInstances.Add(Instance);
-			FlameCards.Add(Card(Instance, Sizes[Index]));
-		}
-	}
-	Flame->SetElements(FlameCards);
-
+	GlowInstance = nullptr;
 	TArray<FMaterialSpriteElement> GlowCards;
-	if (UMaterialInterface* Material = LoadMaterial(GlowMaterial))
+	if (UMaterialInterface* Material = LoadFx(GlowMaterial))
 	{
-		UMaterialInstanceDynamic* Instance = UMaterialInstanceDynamic::Create(Material, this);
-		FlameInstances.Add(Instance);
-		GlowCards.Add(Card(Instance, GlowSize));
+		GlowInstance = UMaterialInstanceDynamic::Create(Material, this);
+		GlowCards.Add(Card(GlowInstance, GlowSize));
 	}
 	Glow->SetElements(GlowCards);
 }

@@ -23,11 +23,17 @@ namespace
 	// Height of the pawn's centre above the floor: capsule half height plus a small gap.
 	constexpr float SpawnHeight = 110.0f;
 
-	// Sun in lux, sky light scale, and the manual exposure bias (EV). Kept low so torches (about 10 lux
+	// Sun in lux, sky light scale, and the manual exposure bias (EV). The blue-tinted sun is dim (about a
+	// quarter of its lux after the tint), so unlit floor reads as dim cold stone, while torches (about 10 lux
 	// at 2 m) and the hero's lantern are the real light; the sun casts no shadows, so shadows come from them.
-	constexpr float SunIntensity = 0.5f;
-	constexpr float SkyIntensity = 0.3f;
+	constexpr float SunIntensity = 4.0f;
+	constexpr float SkyIntensity = 1.5f;
 	constexpr float ExposureBias = 0.0f;
+
+	// Cathedral mood: the light that fills the dark is cold Crypt Blue, so the darkness reads blue-black
+	// and only the torches and the lantern are warm. Saturation is pulled down to mute the amber pools.
+	const FLinearColor AmbientColor(0.42f, 0.52f, 0.85f);
+	constexpr float Saturation = 0.85f;
 }
 
 AGrimVaultGameModeBase::AGrimVaultGameModeBase()
@@ -135,17 +141,6 @@ void AGrimVaultGameModeBase::SpawnLighting()
 	SkyLight->SetMobility(EComponentMobility::Movable);
 	SkyLight->bRealTimeCapture = true;
 	SkyLight->RecaptureSky();
-
-	// Fixed exposure: auto exposure adapts to the dark sky around the level and washes the dungeon out.
-	APostProcessVolume* PostProcess = World->SpawnActor<APostProcessVolume>();
-	PostProcess->bUnbound = true;
-	FPostProcessSettings& Settings = PostProcess->Settings;
-	Settings.bOverride_AutoExposureMethod = true;
-	Settings.AutoExposureMethod = AEM_Manual;
-	Settings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
-	Settings.AutoExposureApplyPhysicalCameraExposure = false;
-	Settings.bOverride_AutoExposureBias = true;
-	Settings.AutoExposureBias = ExposureBias;
 }
 
 void AGrimVaultGameModeBase::ApplyLighting()
@@ -155,12 +150,37 @@ void AGrimVaultGameModeBase::ApplyLighting()
 	{
 		ULightComponent* SunLight = It->GetLightComponent();
 		SunLight->SetIntensity(SunIntensity);
+		SunLight->SetLightColor(AmbientColor);
 		SunLight->SetCastShadows(false);
 	}
 	for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
 	{
 		USkyLightComponent* SkyLight = It->GetLightComponent();
 		SkyLight->SetIntensity(SkyIntensity);
+		SkyLight->SetLightColor(AmbientColor);
 		SkyLight->SetCastShadows(false);
 	}
+
+	// Fixed exposure: auto exposure adapts to the dark sky around the level and washes the dungeon out.
+	APostProcessVolume* PostProcess = nullptr;
+	for (TActorIterator<APostProcessVolume> It(GetWorld()); It && !PostProcess; ++It)
+	{
+		PostProcess = It->bUnbound ? *It : nullptr;
+	}
+	if (!PostProcess)
+	{
+		PostProcess = GetWorld()->SpawnActor<APostProcessVolume>();
+		PostProcess->bUnbound = true;
+	}
+	FPostProcessSettings& Settings = PostProcess->Settings;
+	Settings.bOverride_AutoExposureMethod = true;
+	Settings.AutoExposureMethod = AEM_Manual;
+	Settings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+	Settings.AutoExposureApplyPhysicalCameraExposure = false;
+	Settings.bOverride_AutoExposureBias = true;
+	Settings.AutoExposureBias = ExposureBias;
+	Settings.bOverride_ColorSaturation = true;
+	Settings.ColorSaturation = FVector4(Saturation, Saturation, Saturation, 1.0f);
+	Settings.bOverride_VignetteIntensity = true;
+	Settings.VignetteIntensity = 0.6f;
 }

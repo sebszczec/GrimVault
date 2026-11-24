@@ -8,7 +8,7 @@ public class GrimVault : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 	
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "DungeonLoader", "RenderCore" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "DungeonLoader", "RenderCore", "Niagara" });
 
 		PrivateDependencyModuleNames.AddRange(new string[] {  });
 
