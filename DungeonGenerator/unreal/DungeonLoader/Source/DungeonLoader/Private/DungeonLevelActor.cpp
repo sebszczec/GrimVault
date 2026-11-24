@@ -1,6 +1,7 @@
 #include "DungeonLevelActor.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Containers/Ticker.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -61,6 +62,26 @@ ADungeonLevelActor::ADungeonLevelActor()
 {
 	PrimaryActorTick.bCanEverTick = false;
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void ADungeonLevelActor::PostRegisterAllComponents()
+{
+	Super::PostRegisterAllComponents();
+
+	// Tiles is not saved, so it is empty until the first Rebuild in this world. Game worlds are
+	// rebuilt by the game mode. Spawning actors while the level is still loading is unsafe, so wait a tick.
+	UWorld* World = GetWorld();
+	if (Tiles.IsEmpty() && World && World->WorldType == EWorldType::Editor)
+	{
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float)
+		{
+			if (Tiles.IsEmpty() && IsValid(this) && GetWorld())
+			{
+				Rebuild();
+			}
+			return false;
+		}));
+	}
 }
 
 void ADungeonLevelActor::Rebuild()

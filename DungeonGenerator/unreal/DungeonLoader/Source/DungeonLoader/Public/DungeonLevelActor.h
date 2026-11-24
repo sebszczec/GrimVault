@@ -74,6 +74,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	FVector CellCentre(FIntPoint Cell) const;
 
+protected:
+	/** In editor worlds, rebuilds once after the map loads, so the transient tile actors (doors) show without clicking Rebuild. */
+	virtual void PostRegisterAllComponents() override;
+
 private:
 	/** "thin" mapping option: the tile is drawn as a thin wall along the cell's centre lines. */
 	struct FThinWall
