@@ -9,6 +9,11 @@ GrimVault/*.slnx
 GrimVault/Content/Developers/
 GrimVault/Content/Collections/
 
+# Raw Meshy downloads for the hero and swords (~125 MB); the game uses the Blender exports in
+# Dungeon/Art/Knight/SK and Dungeon/Art/Weapons/Swords, and Meshy can re-download them.
+GrimVault/Dungeon/Art/Knight/meshy_output/
+GrimVault/Dungeon/Art/Weapons/meshy_output/
+
 # Visual Studio / Rider
 *.suo
 *.user
