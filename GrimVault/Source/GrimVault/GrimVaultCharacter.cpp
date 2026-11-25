@@ -2,18 +2,26 @@
 
 #include "GrimVaultCharacter.h"
 
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimSequenceBase.h"
+#include "Animation/Skeleton.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GrimVaultGameModeBase.h"
+#include "GrimVaultHeroAnimInstance.h"
 #include "GrimVaultPlayerController.h"
+#include "GrimVaultWeaponData.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
@@ -32,6 +40,13 @@ namespace
 	// Isometric view: looking down at 55 degrees, rotated 45 degrees so the grid reads as diamonds.
 	const FRotator CameraRotation(-55.0f, 45.0f, 0.0f);
 	const FRotator OverviewRotation(-85.0f, 45.0f, 0.0f);
+
+	const FName WeaponSocket(TEXT("weapon_r"));
+	const TCHAR* WeaponAssets[] = {
+		TEXT("/Game/Characters/Weapons/DA_Sword_01.DA_Sword_01"),
+		TEXT("/Game/Characters/Weapons/DA_Sword_02.DA_Sword_02"),
+		TEXT("/Game/Characters/Weapons/DA_Sword_03.DA_Sword_03"),
+	};
 }
 
 FRotator AGrimVaultCharacter::GetPlayCameraRotation()
@@ -56,24 +71,30 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	Movement->MaxFlySpeed = FlySpeed;
 	Movement->BrakingDecelerationFlying = 6000.0f;
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> KnightMesh(TEXT("/Game/Characters/Knight/SK_Knight.SK_Knight"));
 
-	// A cylinder the size of the capsule, and a small block showing which way the body faces.
-	Body = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Body"));
-	Body->SetupAttachment(GetCapsuleComponent());
-	Body->SetStaticMesh(CylinderMesh.Object);
-	Body->SetRelativeScale3D(FVector(0.84f, 0.84f, 1.92f));
+	// The knight stands on the capsule's bottom; the mesh faces +Y, the actor +X.
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->SetSkeletalMesh(KnightMesh.Object);
+	Body->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, -96.0f), FRotator(0.0f, -90.0f, 0.0f));
+	Body->SetAnimInstanceClass(UGrimVaultHeroAnimInstance::StaticClass());
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	// Floor decals (the blood at the start) would paint the feet.
 	Body->SetReceivesDecals(false);
 
-	Nose = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Nose"));
-	Nose->SetupAttachment(GetCapsuleComponent());
-	Nose->SetStaticMesh(CubeMesh.Object);
-	Nose->SetRelativeLocation(FVector(45.0f, 0.0f, 50.0f));
-	Nose->SetRelativeScale3D(FVector(0.3f, 0.2f, 0.2f));
-	Nose->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Weapon = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Weapon"));
+	Weapon->SetupAttachment(Body, WeaponSocket);
+	Weapon->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Weapon->SetReceivesDecals(false);
+
+	for (const TCHAR* Path : WeaponAssets)
+	{
+		ConstructorHelpers::FObjectFinder<UGrimVaultWeaponData> Data(Path);
+		if (Data.Succeeded())
+		{
+			Weapons.Add(Data.Object);
+		}
+	}
 
 	// Candle-warm lantern just above the head and below the 250 uu wall tops, so it lights the
 	// wall faces around the hero and walls cast shadows away from it.
@@ -89,7 +110,7 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	Lantern->SetCastShadows(true);
 	// The body would otherwise throw a dark disc on the floor right under the light.
 	Body->SetCastShadow(false);
-	Nose->SetCastShadow(false);
+	Weapon->SetCastShadow(false);
 
 	// Fixed camera angle in world space; it follows the hero but never turns with it.
 	CameraArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
@@ -106,6 +127,67 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	Camera->SetupAttachment(CameraArm, USpringArmComponent::SocketName);
 	Camera->bUsePawnControlRotation = false;
 	Camera->SetFieldOfView(50.0f);
+}
+
+void AGrimVaultCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+	{
+		AnimInstance->OnMontageBlendingOut.AddDynamic(this, &AGrimVaultCharacter::OnMontageBlendingOut);
+	}
+	EquipWeapon(0);
+}
+
+void AGrimVaultCharacter::EquipWeapon(int32 Index)
+{
+	if (!Weapons.IsValidIndex(Index) || !Weapons[Index] || bAttacking)
+	{
+		return;
+	}
+	CurrentWeapon = Weapons[Index];
+	Weapon->SetStaticMesh(CurrentWeapon->Mesh);
+	NextAttack = 0;
+}
+
+void AGrimVaultCharacter::Attack(const FVector& Target)
+{
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (bAttacking || bFlying || !AnimInstance || !CurrentWeapon || CurrentWeapon->AttackAnims.IsEmpty())
+	{
+		return;
+	}
+	UAnimSequenceBase* Anim = CurrentWeapon->AttackAnims[NextAttack % CurrentWeapon->AttackAnims.Num()];
+	if (!Anim)
+	{
+		return;
+	}
+	NextAttack = (NextAttack + 1) % CurrentWeapon->AttackAnims.Num();
+
+	if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
+	{
+		PlayerController->CancelPath();
+	}
+	GetCharacterMovement()->StopMovementImmediately();
+	FVector ToTarget = Target - GetActorLocation();
+	ToTarget.Z = 0.0;
+	if (!ToTarget.IsNearlyZero())
+	{
+		SetActorRotation(ToTarget.Rotation());
+	}
+
+	AttackMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
+		Anim, FAnimSlotGroup::DefaultSlotName, 0.1f, 0.2f, CurrentWeapon->AttackPlayRate);
+	bAttacking = AttackMontage != nullptr;
+}
+
+void AGrimVaultCharacter::OnMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted)
+{
+	if (Montage == AttackMontage)
+	{
+		bAttacking = false;
+	}
 }
 
 void AGrimVaultCharacter::NotifyControllerChanged()
@@ -143,8 +225,17 @@ void AGrimVaultCharacter::CreateInput()
 	FlyAction = MakeAction(EInputActionValueType::Boolean);
 	OverviewAction = MakeAction(EInputActionValueType::Boolean);
 	ReloadAction = MakeAction(EInputActionValueType::Boolean);
+	const FKey WeaponKeys[] = { EKeys::One, EKeys::Two, EKeys::Three };
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(WeaponKeys); ++Index)
+	{
+		WeaponActions.Add(MakeAction(EInputActionValueType::Boolean));
+	}
 
 	InputContext = NewObject<UInputMappingContext>(this);
+	for (int32 Index = 0; Index < WeaponActions.Num(); ++Index)
+	{
+		InputContext->MapKey(WeaponActions[Index], WeaponKeys[Index]);
+	}
 
 	// Move: X = right, Y = forward. Swizzle turns a key's X value into Y.
 	auto MapMove = [this](FKey Key, bool bForwardAxis, bool bNegative)
@@ -190,10 +281,18 @@ void AGrimVaultCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	Input->BindAction(FlyAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::ToggleFly);
 	Input->BindAction(OverviewAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::ToggleOverview);
 	Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::ReloadLevel);
+	for (int32 Index = 0; Index < WeaponActions.Num(); ++Index)
+	{
+		Input->BindAction(WeaponActions[Index], ETriggerEvent::Started, this, &AGrimVaultCharacter::EquipWeapon, Index);
+	}
 }
 
 void AGrimVaultCharacter::Move(const FInputActionValue& Value)
 {
+	if (bAttacking)
+	{
+		return;
+	}
 	// The keyboard takes over from a click-to-move path.
 	if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
 	{

@@ -1,0 +1,58 @@
+---
+name: character
+description: Build and change GrimVault's hero (the undead knight) and its weapons - Meshy model and rig, Blender fist/clip/sword prep, Unreal import (SK_Knight, clips, weapon_r socket, swords, DA_Sword data assets) and the C++ that animates and arms it. Use when adding or replacing a weapon, adding or swapping an animation clip, re-rigging or replacing the hero, or when the hero looks wrong in game (sword floating or rotated, T-pose, sliding, missing texture).
+---
+
+# Hero and weapons
+
+## Pipeline
+
+| Step | Tool | Output |
+|---|---|---|
+| Concept (front/back A-pose, empty hands; each sword lying flat) | Nano Banana | `Dungeon/Art/Knight/banana_output/` |
+| Model, rig, clips | Meshy skill: image-to-3d smart topology → rigging → animate (library ids) | `Dungeon/Art/Knight/meshy_output/knight/*.glb` |
+| Fists, clips merged, hips in place, 30 fps | Blender `~/.claude/skills/blender/scripts/meshy_rig_fist_export.py` | `Dungeon/Art/Knight/SK/SK_Knight.fbx` + `T_Knight_*.png` |
+| Swords: pivot on grip, blade +Z, guard X | Blender `prep_weapon.py` | `Dungeon/Art/Weapons/Swords/SM_Sword_NN.fbx` + `T_Sword_NN_*.png` |
+| Unreal assets | `scripts/ue_build_character.py` (commandlet, editor closed, module built) | `/Game/Characters/...` |
+
+Blender knight build (current clips; Meshy library ids: 89 Combat Idle, 4 Attack, 97 Left Slash, 102 Sword Judgment):
+```
+blender -b --factory-startup --python-exit-code 1 --python meshy_rig_fist_export.py -- \
+  <meshy>/SK_Knight.glb Dungeon/Art/Knight/SK <preview dir> --radius 10 --in-place \
+  --anims "<meshy>/A_Knight_Combat.glb,Run=<meshy>/A_Knight_Run.glb,Walk=<meshy>/A_Knight_Walk.glb,Attack_Judgment=<meshy>/A_Knight_SwordJudgment.glb" \
+  --drop Thrust_Slash --rename "Combat_Stance=Idle,Attack=Attack_Overhead,Left_Slash=Attack_Slash"
+```
+- The Meshy rig has **no finger bones**: the script curls the fingers in the rest-pose mesh (`--angle` 200, `--knuckle` 0.5),
+  so the fist holds in every clip. `--sword SM_...fbx` renders check frames with the sword in the grip.
+- `--in-place` removes the hips' sideways offset and forward drift (Combat Idle stood 41 cm aside, Sword Judgment lunged 1.2 m).
+  There is no root bone (the root is `Hips`), so no root motion.
+- Scene at 30 fps (Meshy's rate). Unreal refuses clips whose length is not a whole number of frames.
+- Its JSON prints `grip_center_world`, `grip_axis_world`, `hand_dir_world` for the right hand: pass them to
+  `ue_build_character.py --grip/--grip-axis/--hand-dir` if the knight is rebuilt (the defaults are the current knight's).
+
+## Unreal import
+
+```
+UnrealEditor-Cmd.exe GrimVault.uproject -run=pythonscript "-script=<abs>/.claude/skills/character/scripts/ue_build_character.py" \
+  -unattended -nosplash -nop4 -stdout -FullStdOutLogOutput 2>&1 | grep -E "CHARACTER_BUILD|LogPython: Error|LogInterchangeEngine: Error"
+```
+- The FBX goes through Interchange. Clips are named `SK_KnightArmature_<Clip>` next to the mesh, and the C++ uses those paths.
+  A reimport updates the mesh but **not the clips**: to replace clips, delete `Content/Characters/Knight/SK_KnightArmature_*.uasset`
+  with the editor closed, then run the script. (The commandlet cannot delete or rename them, because the C++ class defaults hold them.)
+- The socket `weapon_r` on `RightHand` is computed from the Blender grip: Blender world → UE mesh space is (x, −y, z) × 100,
+  and the mesh faces +Y (`headfront` bone), so the character turns it −90° yaw.
+- Material `M_Character`: glTF metallic-roughness (G = rough, B = metal), `Color` tint, saturated **green** texels glow by
+  `EmissiveStrength` (`--glow 3=4.0`: the cursed sword's runes).
+- In Python, struct array elements are copies: build a new list and assign it (the material slots were lost that way once).
+
+## Code
+
+| File | What it owns |
+|---|---|
+| `GrimVaultWeaponData` | `UPrimaryDataAsset`: `Mesh`, `AttackAnims` (played in turn), `AttackPlayRate`, `Damage` (unused, nothing to hit yet) |
+| `GrimVaultHeroAnimInstance` | Anim graph in C++, with no AnimBP: `FGrimVaultHeroAnimProxy::GetCustomRootNode` → `FAnimNode_Slot` (DefaultSlot) → `FGrimVaultLocomotionNode` (idle/walk/run by ground speed, walk/run share one phase, play rate follows speed, clamped 0.5–2; `WalkSpeed` 140 / `RunSpeed` 420 uu/s are the clips' own speeds) |
+| `GrimVaultCharacter` | `SK_Knight` on `GetMesh()`, `Weapon` static mesh in `weapon_r`, `Weapons` = `DA_Sword_01..03`, keys 1/2/3 equip. `Attack(Target)` turns, stops, plays `PlaySlotAnimationAsDynamicMontage`; movement is ignored until the montage starts blending out |
+| `GrimVaultPlayerController` | Right mouse button → `Attack` at the point under the cursor |
+
+To add a weapon: Banana image → Meshy image-to-3d (`meshy-t2`, ~4k tris) → `prep_weapon.py --length-m` → raise
+`--swords` and add `DA_Sword_NN` to `WeaponAssets` in `GrimVaultCharacter.cpp` (and a key).

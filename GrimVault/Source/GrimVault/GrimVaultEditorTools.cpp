@@ -2,8 +2,47 @@
 
 #include "GrimVaultEditorTools.h"
 
+#include "Engine/SkeletalMesh.h"
+#include "Engine/SkeletalMeshSocket.h"
 #include "NiagaraSystem.h"
 #include "UObject/UObjectHash.h"
+
+FTransform UGrimVaultEditorTools::GetBoneComponentTransform(USkeletalMesh* Mesh, FName Bone)
+{
+	if (!Mesh)
+	{
+		return FTransform::Identity;
+	}
+	const FReferenceSkeleton& RefSkeleton = Mesh->GetRefSkeleton();
+	FTransform Result = FTransform::Identity;
+	for (int32 Index = RefSkeleton.FindBoneIndex(Bone); Index != INDEX_NONE; Index = RefSkeleton.GetParentIndex(Index))
+	{
+		Result = Result * RefSkeleton.GetRefBonePose()[Index];
+	}
+	return Result;
+}
+
+bool UGrimVaultEditorTools::SetMeshSocket(USkeletalMesh* Mesh, FName Socket, FName Bone, const FTransform& ComponentTransform)
+{
+	if (!Mesh || Mesh->GetRefSkeleton().FindBoneIndex(Bone) == INDEX_NONE)
+	{
+		return false;
+	}
+	USkeletalMeshSocket* MeshSocket = Mesh->FindSocket(Socket);
+	if (!MeshSocket)
+	{
+		MeshSocket = NewObject<USkeletalMeshSocket>(Mesh);
+		MeshSocket->SocketName = Socket;
+		Mesh->AddSocket(MeshSocket);
+	}
+	const FTransform Relative = ComponentTransform.GetRelativeTransform(GetBoneComponentTransform(Mesh, Bone));
+	MeshSocket->BoneName = Bone;
+	MeshSocket->RelativeLocation = Relative.GetLocation();
+	MeshSocket->RelativeRotation = Relative.Rotator();
+	MeshSocket->RelativeScale = FVector::OneVector;
+	Mesh->MarkPackageDirty();
+	return true;
+}
 
 FString UGrimVaultEditorTools::GetPropertyText(UObject* Object, FName Property)
 {

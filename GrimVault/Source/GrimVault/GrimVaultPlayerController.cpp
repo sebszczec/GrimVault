@@ -8,6 +8,7 @@
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/Pawn.h"
+#include "GrimVaultCharacter.h"
 #include "GrimVaultGameModeBase.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
@@ -44,8 +45,11 @@ void AGrimVaultPlayerController::SetupInputComponent()
 
 	ClickAction = NewObject<UInputAction>(this);
 	ClickAction->ValueType = EInputActionValueType::Boolean;
+	AttackAction = NewObject<UInputAction>(this);
+	AttackAction->ValueType = EInputActionValueType::Boolean;
 	InputContext = NewObject<UInputMappingContext>(this);
 	InputContext->MapKey(ClickAction, EKeys::LeftMouseButton);
+	InputContext->MapKey(AttackAction, EKeys::RightMouseButton);
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
@@ -55,6 +59,17 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(InputComponent);
 	Input->BindAction(ClickAction, ETriggerEvent::Started, this, &AGrimVaultPlayerController::OnClickStarted);
 	Input->BindAction(ClickAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnClickHeld);
+	Input->BindAction(AttackAction, ETriggerEvent::Started, this, &AGrimVaultPlayerController::OnAttack);
+}
+
+void AGrimVaultPlayerController::OnAttack()
+{
+	AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn());
+	FHitResult Hit;
+	if (Hero && GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	{
+		Hero->Attack(Hit.ImpactPoint);
+	}
 }
 
 void AGrimVaultPlayerController::OnClickStarted()
@@ -103,6 +118,11 @@ void AGrimVaultPlayerController::PlayerTick(float DeltaTime)
 
 	APawn* ControlledPawn = GetPawn();
 	if (!ControlledPawn || !Path.IsValidIndex(PathIndex))
+	{
+		return;
+	}
+	// The hero stands still while swinging; a path clicked meanwhile is walked afterwards.
+	if (const AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(ControlledPawn); Hero && Hero->IsAttacking())
 	{
 		return;
 	}

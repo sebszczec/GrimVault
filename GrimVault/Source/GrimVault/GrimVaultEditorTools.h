@@ -6,6 +6,8 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "GrimVaultEditorTools.generated.h"
 
+class USkeletalMesh;
+
 /**
  * Reflection helpers for the editor Python scripts (unreal.GrimVaultEditorTools).
  * Python cannot read protected properties, and Niagara's lightweight emitters keep their spawn info,
@@ -40,4 +42,15 @@ public:
 	/** Recompiles a Niagara system and waits for it, so it can be saved ready to use. */
 	UFUNCTION(BlueprintCallable, Category = "GrimVault|Editor")
 	static void CompileNiagaraSystem(UObject* System);
+
+	/** A bone's reference-pose transform in the mesh's component space; identity if the bone is missing. */
+	UFUNCTION(BlueprintCallable, Category = "GrimVault|Editor")
+	static FTransform GetBoneComponentTransform(USkeletalMesh* Mesh, FName Bone);
+
+	/**
+	 * Adds (or moves) a mesh socket on Bone so that, in the reference pose, it sits at ComponentTransform
+	 * (component space). False if the bone is missing.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "GrimVault|Editor")
+	static bool SetMeshSocket(USkeletalMesh* Mesh, FName Socket, FName Bone, const FTransform& ComponentTransform);
 };

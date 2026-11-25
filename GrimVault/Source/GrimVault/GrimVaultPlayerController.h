@@ -34,12 +34,17 @@ private:
 	void OnClickHeld();
 	/** Paths to the point under the cursor. */
 	void MoveToCursor();
+	/** Right button: the hero attacks towards the point under the cursor. */
+	void OnAttack();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> InputContext;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> ClickAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> AttackAction;
 
 	TArray<FVector> Path;
 	int32 PathIndex = 0;
