@@ -236,6 +236,9 @@ task trail), then `SM_<Theme>_<Prop>.fbx` and `T_<Theme>_<Prop>_{D,N,MR}.png`. I
 
 FBX rules (the Blender step bakes these in; measure the GLB first, Meshy normalizes it to 1 m tall):
 - Z up, metres, LOD group `SM_..._LOD0/1/2` (each half the previous), lightmap UVs in channel 1.
+- `ue_build_prop.py` imports every prop as **Nanite**, so the LOD group is only a fallback. A non-Nanite prop
+  switches LODs as the camera moves away, and its torch shadows (virtual shadow maps) jump with the changed outline.
+  Nanite needs opaque materials; a translucent or masked prop would need its own path.
 - `MR` is glTF metallic-roughness (G roughness, B metallic); the normal map is OpenGL, so the import flips green.
 - No `UCX_` meshes: they are not matched inside a LOD-group FBX. Use `--collision capsule|box` instead.
 - Meshy sometimes bakes the reference image's perspective into the mesh (a tilted slab, a parallelogram
@@ -260,7 +263,8 @@ Import (editor closed, same commandlet as above):
 ```
 ... -script=.../scripts/ue_build_prop.py --theme <Theme> --prop <Prop> [--collision capsule] [--collision-radius R] [--rebuild]
 ```
-It prints `PROP_BUILD_OK ... lod_tris=[...] collision=...` with the bounds in uu. It always rewrites the
+It prints `PROP_BUILD_OK ... nanite=True lod_tris=[...] collision=...` with the bounds in uu (it fails if Nanite did not turn on). For a Nanite mesh the first `lod_tris` entry is the
+reduced fallback mesh (StairsUp 4823 instead of 8043), not what Nanite renders; the table below lists the FBX counts. It always rewrites the
 collision (none unless `--collision`; every shape array is written, so an old shape cannot survive), through `unreal.GrimVaultEditorTools`, because
 `EditorStaticMeshLibrary` collision calls do nothing in the commandlet. The master has `Color`,
 `MetallicScale` and `RoughnessScale`; tune them on the instance (kept on re-import).
@@ -273,6 +277,7 @@ collision (none unless `--collision`; every shape array is written, so an old sh
 | Tiles blurry on first Play, sharp after zooming in or on later plays | Texture streaming: world-aligned UVs fool the streamer's mesh-UV estimate, and tiles spawn at runtime. The build script sets `never_stream` on every tile texture; textures added by hand need it too. |
 | Floor looks like fine gravel | Texture squeezed into one 2 m tile. Use world-aligned UVs and raise `TextureWorldSize`. |
 | Walls blend into the floor | Hue and value contrast. The source albedos are all grey, ~60 luminance. Cathedral uses three value steps: a dark, nearly neutral floor (`Color` (0.55, 0.50, 0.47)), pale cool faces (`FaceTint` (0.95, 1.00, 1.12)) and near-black tops (`TopTint` (0.06, 0.065, 0.09)). The warmth comes from the torch light, not the floor tint; a warm floor under amber light turns the same orange as the lit faces. Light tops make solid areas look like raised floor. Check with a Play screenshot and sample pixels: unlit floor ≈ RGB 14, tops ≈ 5, lit faces clearly above the floor next to them. |
+| Shadows on a prop (stairs, torch) jump when the camera is far from it | The mesh is not Nanite and switches LODs. Re-run `ue_build_prop.py` for it (it turns Nanite on); check `nanite=True` in `PROP_BUILD_OK`. |
 | Floor looks flat | Raise `HeightRatio` (0.06–0.1). It is relatively weaker when `TextureWorldSize` is large. |
 | Gaps look like they float above the stones as the camera moves | Floor parallax direction doesn't match the cube's tangents. Flip V in the `WorldXY_UV` custom node (`float2(P.x, -P.y)`) and the normal's `-T.y`. |
 | Lighting on bumps looks inverted on some wall sides | Check the sign conventions in the `WallNormalWS` custom node. |

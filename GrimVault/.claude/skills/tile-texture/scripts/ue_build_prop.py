@@ -6,7 +6,8 @@ args: --theme Cathedral --prop Torch [--rebuild]
 Sources come from GrimVault/Dungeon/Art/<Theme>/<Prop>/, made from a Meshy GLB with Blender:
   SM_<Theme>_<Prop>.fbx  (LOD group SM_..._LOD0..N, optional UCX_ collision, metres)
   T_<Theme>_<Prop>_{D,N,MR}.png  (MR is glTF metallic-roughness: G = roughness, B = metallic)
-- Always (re)imports them into /Game/Dungeon/<Theme>/<Prop>.
+- Always (re)imports them into /Game/Dungeon/<Theme>/<Prop>, as Nanite: switching LODs changes a prop's outline,
+  and its torch shadows (virtual shadow maps) jump as the camera moves away. The FBX LODs are only the fallback.
 - Creates the master M_<Theme>_<Prop> only if missing (or with --rebuild, which resets it).
 - Points MI_<Theme>_<Prop> at the textures and assigns it to the mesh. Existing instance tuning is kept.
 - The master's emissive glows where the base colour is saturated red (EmissiveStrength, 0 by default;
@@ -92,6 +93,7 @@ smd.set_editor_property("combine_meshes", True)
 smd.set_editor_property("auto_generate_collision", False)
 smd.set_editor_property("generate_lightmap_u_vs", False)  # the FBX carries its own in channel 1
 smd.set_editor_property("convert_scene_unit", True)
+smd.set_editor_property("build_nanite", True)
 
 task = unreal.AssetImportTask()
 task.filename = f"{SRC}/SM_{NAME}.fbx"
@@ -212,7 +214,13 @@ agg = "(" + ",".join(f"{k}={v}" for k, v in elems.items()) + ")"
 if not tools.set_property_text(body, "AggGeom", agg):
     raise RuntimeError("could not set the collision")
 tools.notify_changed(body)
+# A re-import into an existing asset keeps its old Nanite setting, so it is set here too.
+nanite = mesh.get_editor_property("nanite_settings")
+nanite.set_editor_property("enabled", True)
+mesh.set_editor_property("nanite_settings", nanite)
 tools.notify_changed(mesh)
 eal.save_loaded_asset(mesh)
+if not mesh.get_editor_property("nanite_settings").get_editor_property("enabled"):
+    raise RuntimeError(f"Nanite is not enabled on SM_{NAME}")
 tris = [mesh.get_num_triangles(i) for i in range(mesh.get_num_lods())]
-unreal.log_warning(f"PROP_BUILD_OK {BASE}/SM_{NAME} lod_tris={tris} collision={tools.get_property_text(body, 'AggGeom')[:160]} min={box.min} max={box.max}")
+unreal.log_warning(f"PROP_BUILD_OK {BASE}/SM_{NAME} nanite=True lod_tris={tris} collision={tools.get_property_text(body, 'AggGeom')[:160]} min={box.min} max={box.max}")
