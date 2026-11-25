@@ -5,10 +5,12 @@
 
 #include "Components/DecalComponent.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "DungeonLevelActor.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/ExponentialHeightFog.h"
 #include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "EngineUtils.h"
@@ -25,12 +27,26 @@ namespace
 	// Height of the pawn's centre above the floor: capsule half height plus a small gap.
 	constexpr float SpawnHeight = 200.0f;
 
-	// Sun in lux, sky light scale, and the manual exposure bias (EV). The blue-tinted sun is dim (about a
+	// Moon in lux, sky light scale, and the manual exposure bias (EV). The blue-tinted moon is dim (about a
 	// quarter of its lux after the tint), so unlit floor reads as dim cold stone, while torches (about 10 lux
-	// at 2 m) are the real light; the sun casts no shadows, so shadows come from them.
+	// at 2 m) are the real light. The moon casts soft shadows from high up, off to the side of the camera
+	// (yaw 45), so the walls throw dark bands across the floor; the sky only fills those, and is shadowed
+	// too, so Lumen keeps corners and corridors darker than open floor.
 	constexpr float SunIntensity = 4.0f;
-	constexpr float SkyIntensity = 1.5f;
+	const FRotator SunRotation(-60.0f, 100.0f, 0.0f);
+	constexpr float SunSourceAngle = 2.0f;
+	constexpr float SkyIntensity = 1.0f;
 	constexpr float ExposureBias = 0.0f;
+	// The moon hardly lights the fog, or the whole volume would glow evenly; the torches light it (see AGrimVaultTorch).
+	constexpr float SunFogScattering = 0.3f;
+
+	// A thin, cold haze that thickens towards the floor. Its own colour is near black, so the volumetric part
+	// (light from the torches scattered in the air) does the work, not a flat grey veil.
+	constexpr float FogDensity = 0.05f;
+	constexpr float FogHeightFalloff = 0.3f;
+	const FLinearColor FogColor(0.010f, 0.013f, 0.022f);
+	constexpr float VolumetricFogExtinction = 1.0f;
+	constexpr float VolumetricFogDistance = 6000.0f;
 
 	// Cathedral mood: the light that fills the dark is cold Crypt Blue, so the darkness reads blue-black
 	// and only the torches are warm. Saturation is pulled down to mute the amber pools.
@@ -243,7 +259,7 @@ void AGrimVaultGameModeBase::SpawnLighting()
 	// Only for maps without lights; /Game/Maps/Dungeon has the same lights placed in it.
 	UWorld* World = GetWorld();
 
-	ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0.0f, 0.0f, 5000.0f), FRotator(-55.0f, 35.0f, 0.0f));
+	ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector(0.0f, 0.0f, 5000.0f), SunRotation);
 	UDirectionalLightComponent* SunLight = CastChecked<UDirectionalLightComponent>(Sun->GetLightComponent());
 	SunLight->SetMobility(EComponentMobility::Movable);
 	SunLight->SetAtmosphereSunLight(true);
@@ -266,18 +282,38 @@ void AGrimVaultGameModeBase::ApplyLighting()
 	// Also for the lights placed in /Game/Maps/Dungeon, so the values here win over what the map saved.
 	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
 	{
-		ULightComponent* SunLight = It->GetLightComponent();
+		UDirectionalLightComponent* SunLight = CastChecked<UDirectionalLightComponent>(It->GetLightComponent());
+		SunLight->SetMobility(EComponentMobility::Movable);
+		It->SetActorRotation(SunRotation);
 		SunLight->SetIntensity(SunIntensity);
 		SunLight->SetLightColor(AmbientColor);
-		SunLight->SetCastShadows(false);
+		SunLight->SetCastShadows(true);
+		SunLight->LightSourceAngle = SunSourceAngle;
+		SunLight->SetVolumetricScatteringIntensity(SunFogScattering);
+		SunLight->MarkRenderStateDirty();
 	}
 	for (TActorIterator<ASkyLight> It(GetWorld()); It; ++It)
 	{
 		USkyLightComponent* SkyLight = It->GetLightComponent();
 		SkyLight->SetIntensity(SkyIntensity);
 		SkyLight->SetLightColor(AmbientColor);
-		SkyLight->SetCastShadows(false);
+		SkyLight->SetCastShadows(true);
 	}
+
+	// The floor is at z 0, so the fog is densest at the hero's feet.
+	TActorIterator<AExponentialHeightFog> PlacedFog(GetWorld());
+	AExponentialHeightFog* Fog = PlacedFog ? *PlacedFog : GetWorld()->SpawnActor<AExponentialHeightFog>(FVector::ZeroVector, FRotator::ZeroRotator);
+	UExponentialHeightFogComponent* FogComponent = Fog->GetComponent();
+	FogComponent->SetFogDensity(FogDensity);
+	FogComponent->SetFogHeightFalloff(FogHeightFalloff);
+	FogComponent->SetFogInscatteringColor(FogColor);
+	// Without this the fog takes the sky atmosphere's blue, and the void around the level turns bright blue.
+	FogComponent->SetSkyAtmosphereAmbientContributionColorScale(FLinearColor::Black);
+	// Light scattered forwards, so a flame between the camera and a wall gets a halo.
+	FogComponent->SetVolumetricFogScatteringDistribution(0.6f);
+	FogComponent->SetVolumetricFog(true);
+	FogComponent->SetVolumetricFogExtinctionScale(VolumetricFogExtinction);
+	FogComponent->SetVolumetricFogDistance(VolumetricFogDistance);
 
 	// Fixed exposure: auto exposure adapts to the dark sky around the level and washes the dungeon out.
 	APostProcessVolume* PostProcess = nullptr;
@@ -301,4 +337,17 @@ void AGrimVaultGameModeBase::ApplyLighting()
 	Settings.ColorSaturation = FVector4(Saturation, Saturation, Saturation, 1.0f);
 	Settings.bOverride_VignetteIntensity = true;
 	Settings.VignetteIntensity = 0.6f;
+
+	// Warm/cold split: shadows darker and bluer, highlights (the torch pools) a little warmer, a touch more contrast.
+	Settings.bOverride_ColorContrast = true;
+	Settings.ColorContrast = FVector4(1.1f, 1.1f, 1.1f, 1.0f);
+	Settings.bOverride_ColorGainShadows = true;
+	Settings.ColorGainShadows = FVector4(0.9f, 0.93f, 1.05f, 1.0f);
+	Settings.bOverride_ColorGainHighlights = true;
+	Settings.ColorGainHighlights = FVector4(1.05f, 1.0f, 0.92f, 1.0f);
+	// Bloom only on the flames and embers; fine grain against banding in the dark gradients.
+	Settings.bOverride_BloomIntensity = true;
+	Settings.BloomIntensity = 0.3f;
+	Settings.bOverride_FilmGrainIntensity = true;
+	Settings.FilmGrainIntensity = 0.1f;
 }

@@ -78,6 +78,9 @@ AGrimVaultTorch::AGrimVaultTorch()
 	Light->SetCastShadows(true);
 	// Short screen-space shadows for small things (props, the hero's feet) the shadow maps miss.
 	Light->ContactShadowLength = 0.1f;
+	// Lumen bounces more of the warm light off the floor onto nearby walls, and the flame glows in the volumetric fog.
+	Light->SetIndirectLightingIntensity(1.5f);
+	Light->SetVolumetricScatteringIntensity(5.0f);
 }
 
 void AGrimVaultTorch::OnConstruction(const FTransform& Transform)

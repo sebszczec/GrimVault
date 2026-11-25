@@ -24,9 +24,15 @@ the game also compiles the plugin.
 | `GrimVaultPit` | Stairs down on the `stairs_down` tile (mapping `"as": "floor"` plus `"actor"`). A subclass of `AGrimVaultStairs`, so it is placed, turned and blocked the same way, with `SM_Cathedral_StairsDown` (a pit between balustrades, its shaft 250 uu below the floor). The pit has no light of its own (kept dark on purpose). The floor tiles would cover the shaft, so it writes `PitHole` (a rectangle) to `MPC_Dungeon` and the floor material masks it out. The HUD draws it red |
 | `DungeonPathfinder` | A* on the dungeon tile grid (cells under `AGrimVaultStairs` footprints, the pit included, blocked) (8 directions, no cutting past wall corners), so click-to-move needs no NavMesh |
 
-`ApplyLighting` then sets every sun to 4 lux and every sky light to 1.5, both cold Crypt Blue (`AmbientColor` (0.42, 0.52, 0.85)) with no shadows, also the ones saved in the map, so torches give the warm light and the shadows. It also sets up the unbound post-process volume (spawning one if the map has none): manual exposure, saturation 0.85 and vignette 0.6.
+`ApplyLighting` then sets the lighting layers, also on the actors saved in the map (the values in code win):
+- **Moon** (every directional light): 4 lux, cold Crypt Blue (`AmbientColor` (0.42, 0.52, 0.85)), rotation (-60, 100, 0), i.e. high and off to the side of the camera (yaw 45), soft shadows (source angle 2°). Walls and stairs throw dark bands across the floor; that is what gives the scene depth. It barely lights the fog (volumetric scattering 0.3).
+- **Sky light**: 1.0, same blue, *with* shadows, so Lumen keeps corridors and corners darker than open floor.
+- **Height fog** (spawned if the map has none): density 0.05, falloff 0.3, a near-black inscattering colour, no sky atmosphere contribution (otherwise the void around the level turns bright blue), volumetric fog on (distance 6000, forward scattering 0.6). Only the torches light it, so they get a warm halo.
+- **Torches** (`AGrimVaultTorch`): indirect lighting 1.5 (Lumen bounce onto nearby walls), volumetric scattering 5.
+- **Hero rim light** (`AGrimVaultCharacter::RimLight`): an 800 cd cold point light hung from the camera arm, behind and above the hero as seen on screen, lighting channel 1 only (the body and the weapon are on channels 0 and 1), no shadows, no fog, no bounce. It only adds an edge highlight to the dark armour.
+- **Post-process** (the unbound volume, spawned if missing): manual exposure (bias 0), saturation 0.85, vignette 0.6, contrast 1.1, shadow gain (0.9, 0.93, 1.05) cold, highlight gain (1.05, 1.0, 0.92) warm, bloom 0.3, film grain 0.1.
 
-Cathedral mood: warm amber pools in cold blue-black darkness. Unlit floor must stay a dim, visible grey (about RGB 14 in a shot), darker than lit wall faces and lighter than the near-black wall tops. Lighting is balanced around that dim blue sun with fixed exposure: torches are about 10 lux at 2 m. If you add or change lights,
+Cathedral mood: warm amber pools in cold blue-black darkness. Floor lit by the moon stays a dim, visible grey, floor in a wall's moon shadow is close to black but its stones still read, lit wall faces are clearly brighter than the floor next to them, and wall tops are near black. With fixed exposure, torches are about 10 lux at 2 m. If you add or change lights,
 compare their lux at the distance that matters (point light: candela / metres²) with the sun,
 instead of guessing.
 

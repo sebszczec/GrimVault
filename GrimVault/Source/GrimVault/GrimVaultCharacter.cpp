@@ -8,6 +8,7 @@
 #include "Animation/Skeleton.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
@@ -42,6 +43,12 @@ namespace
 
 	// The knight is drawn at twice its modelled size; the capsule grows with it.
 	constexpr float BodyScale = 2.0f;
+
+	// Rim light, in the camera arm's frame (55 degrees down, so +Z leans away from the camera): about 2 m behind the
+	// hero as the camera sees it, 2.5 m up and a little to the right. 800 cd is about 80 lux at that 3.2 m: the armour is dark metal, and only the grazing highlight shows.
+	const FVector RimLightOffset(-90.0f, 120.0f, 307.0f);
+	constexpr float RimLightIntensity = 800.0f;
+	const FLinearColor RimLightColor(0.55f, 0.68f, 1.0f);
 
 	// Only the weapon's second attack (the slash) plays for now; the others are disabled.
 	constexpr int32 EnabledAttack = 1;
@@ -120,6 +127,22 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	Camera->SetupAttachment(CameraArm, USpringArmComponent::SocketName);
 	Camera->bUsePawnControlRotation = false;
 	Camera->SetFieldOfView(50.0f);
+
+	// Hung from the camera arm, which never turns, so the light stays behind the hero on screen whichever way they face.
+	RimLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("RimLight"));
+	RimLight->SetupAttachment(CameraArm);
+	RimLight->SetRelativeLocation(RimLightOffset);
+	RimLight->SetIntensityUnits(ELightUnits::Candelas);
+	RimLight->SetIntensity(RimLightIntensity);
+	RimLight->SetLightColor(RimLightColor);
+	RimLight->SetAttenuationRadius(600.0f);
+	RimLight->SetCastShadows(false);
+	RimLight->SetVolumetricScatteringIntensity(0.0f);
+	RimLight->SetIndirectLightingIntensity(0.0f);
+	RimLight->LightingChannels.bChannel0 = false;
+	RimLight->LightingChannels.bChannel1 = true;
+	Body->LightingChannels.bChannel1 = true;
+	Weapon->LightingChannels.bChannel1 = true;
 }
 
 void AGrimVaultCharacter::BeginPlay()

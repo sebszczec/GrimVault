@@ -11,6 +11,7 @@ class UCameraComponent;
 class UGrimVaultWeaponData;
 class UInputAction;
 class UInputMappingContext;
+class UPointLightComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
 struct FInputActionValue;
@@ -80,6 +81,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
 	TObjectPtr<UCameraComponent> Camera;
+
+	/** A cold back light that only reaches the hero (lighting channel 1), so the dark armour stands out from the floor. */
+	UPROPERTY(VisibleAnywhere, Category = "Body")
+	TObjectPtr<UPointLightComponent> RimLight;
 
 	/** The held weapon's mesh, in the body's "weapon_r" socket. */
 	UPROPERTY(VisibleAnywhere, Category = "Body")
