@@ -9,7 +9,7 @@ class ADungeonLevelActor;
 /**
  * Path finding on the dungeon's tile grid (A*, 8 directions, no cutting past wall corners),
  * so click-to-move needs no runtime NavMesh. Walkable cells are the template's walkable tiles, except
- * cells an AGrimVaultStairs or AGrimVaultPit fills.
+ * cells an AGrimVaultStairs (or the AGrimVaultPit stairs down) fills.
  */
 namespace DungeonPathfinder
 {

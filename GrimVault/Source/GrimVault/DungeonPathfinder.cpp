@@ -5,7 +5,6 @@
 #include "Algo/Reverse.h"
 #include "DungeonLevelActor.h"
 #include "EngineUtils.h"
-#include "GrimVaultPit.h"
 #include "GrimVaultStairs.h"
 
 namespace
@@ -14,8 +13,8 @@ namespace
 	constexpr int32 SnapRadius = 2;
 
 	/**
-	 * Cells a model fills: the stairs are walkable in the template, but the up stairs (AGrimVaultStairs,
-	 * reported as floor, their "as") and the stairs-down pit (AGrimVaultPit) block them with collision.
+	 * Cells a model fills: the stairs are walkable in the template, but both stairs (AGrimVaultStairs and the
+	 * stairs-down AGrimVaultPit, reported as floor, their "as") block them with collision.
 	 */
 	TSet<FIntPoint> FilledCells(const ADungeonLevelActor& Dungeon)
 	{
@@ -35,10 +34,6 @@ namespace
 					}
 				}
 			}
-			Cells.Add(Dungeon.WorldToCell(It->GetActorLocation()));
-		}
-		for (TActorIterator<AGrimVaultPit> It(Dungeon.GetWorld()); It; ++It)
-		{
 			Cells.Add(Dungeon.WorldToCell(It->GetActorLocation()));
 		}
 		return Cells;

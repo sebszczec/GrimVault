@@ -11,6 +11,7 @@
 #include "RenderUtils.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "GrimVaultPit.h"
 #include "GrimVaultStairs.h"
 #include "GrimVaultTorch.h"
 #include "Misc/App.h"
@@ -83,11 +84,12 @@ void AGrimVaultHUD::ResetMap(const ADungeonLevelActor& Dungeon)
 	{
 		TorchCells.Add(Dungeon.WorldToCell(It->GetActorLocation()));
 	}
-	// The up stairs likewise report as floor.
+	// Both stairs likewise report as floor; the pit is the stairs down.
 	StairsCells.Reset();
+	PitCells.Reset();
 	for (TActorIterator<AGrimVaultStairs> It(GetWorld()); It; ++It)
 	{
-		StairsCells.Add(Dungeon.WorldToCell(It->GetActorLocation()));
+		(It->IsA<AGrimVaultPit>() ? PitCells : StairsCells).Add(Dungeon.WorldToCell(It->GetActorLocation()));
 	}
 }
 
@@ -204,13 +206,18 @@ void AGrimVaultHUD::DrawMinimap(float Scale)
 		}
 	}
 
-	for (const FIntPoint& Stairs : StairsCells)
+	const auto AddStairs = [&](const TSet<FIntPoint>& Cells, const FLinearColor& Color)
 	{
-		if (Stairs.X >= 0 && Stairs.Y >= 0 && Stairs.X < Grid.X && Stairs.Y < Grid.Y && Explored[Stairs.Y * Grid.X + Stairs.X])
+		for (const FIntPoint& Stairs : Cells)
 		{
-			AddQuad(FVector2D(Stairs.X, Stairs.Y), FVector2D(Stairs.X + 1.0, Stairs.Y + 1.0), TileColor(TEXT("stairs_up")));
+			if (Stairs.X >= 0 && Stairs.Y >= 0 && Stairs.X < Grid.X && Stairs.Y < Grid.Y && Explored[Stairs.Y * Grid.X + Stairs.X])
+			{
+				AddQuad(FVector2D(Stairs.X, Stairs.Y), FVector2D(Stairs.X + 1.0, Stairs.Y + 1.0), Color);
+			}
 		}
-	}
+	};
+	AddStairs(StairsCells, TileColor(TEXT("stairs_up")));
+	AddStairs(PitCells, TileColor(TEXT("stairs_down")));
 
 	// Torches as small amber squares on their wall cell.
 	for (const FIntPoint& Torch : TorchCells)

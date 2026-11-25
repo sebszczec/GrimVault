@@ -200,7 +200,7 @@ def build_floor_master():
 
 
 def pit_collection():
-    """/Game/Dungeon/MPC_Dungeon: PitHole = (x, y, radius, 0) in world uu, set by AGrimVaultPit; radius 0 = no hole."""
+    """/Game/Dungeon/MPC_Dungeon: PitHole = (x, y, half x, half y) in world uu, set by AGrimVaultPit; 0 size = no hole."""
     path = "/Game/Dungeon/MPC_Dungeon"
     if eal.does_asset_exist(path):
         return eal.load_asset(path)
@@ -214,12 +214,15 @@ def pit_collection():
     return mpc
 
 
+PIT_HOLE_CODE = "return (H.z <= 0 || any(abs(P.xy - H.xy) > H.zw)) ? 1.0 : 0.0;"
+
+
 def pit_hole_mask(mat, world):
-    """Masked floor with a round hole where the stairs-down shaft is wider than its own cell."""
+    """Masked floor with a rectangular hole over the stairs-down shaft, which reaches past its own cell."""
     hole = lib.create_material_expression(mat, unreal.MaterialExpressionCollectionParameter, -500, 1100)
     hole.set_editor_property("collection", pit_collection())
     hole.set_editor_property("parameter_name", "PitHole")
-    mask = custom(mat, "PitHoleMask", "return (H.z <= 0 || distance(P.xy, H.xy) > H.z) ? 1.0 : 0.0;",
+    mask = custom(mat, "PitHoleMask", PIT_HOLE_CODE,
                   [("P", world, ""), ("H", hole, "")], FLOAT1, -250, 1100)
     lib.connect_material_property(mask, "", unreal.MaterialProperty.MP_OPACITY_MASK)
     mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)

@@ -13,6 +13,7 @@ Sources come from GrimVault/Dungeon/Art/<Theme>/<Prop>/, made from a Meshy GLB w
   --emissive sets it on the instance). Masters made before that need --rebuild to get it.
 --collision capsule fits an upright capsule to the mesh bounds; --collision box covers the bounds from their
 bottom to at least 100 uu above the floor (for a pit); without it the mesh has no collision.
+--slot-material Slot=/Game/... fills another material slot of the FBX (StairsDown's "Shaft" takes the wall instance).
 EditorStaticMeshLibrary's collision calls do nothing in the commandlet, so the shape is written as
 text through unreal.GrimVaultEditorTools (the GrimVault module must be built).
 """
@@ -29,6 +30,8 @@ parser.add_argument("--collision", choices=["none", "capsule", "box"], default="
                     help="simple collision fitted to the mesh bounds (UCX_ meshes do not survive a LOD-group FBX)")
 parser.add_argument("--emissive", type=float,
                     help="set the instance's EmissiveStrength: the red parts of the base colour glow (0 = off, the default)")
+parser.add_argument("--slot-material", action="append", default=[], metavar="SLOT=PATH",
+                    help="material for another slot of the FBX, e.g. Shaft=/Game/.../MI_Cathedral_Wall_Plain")
 parser.add_argument("--collision-radius", type=float,
                     help="capsule radius in uu instead of the fitted one, e.g. to keep a neighbouring cell free")
 args = parser.parse_args(sys.argv[1:])
@@ -180,6 +183,12 @@ if args.emissive is not None:
 eal.save_loaded_asset(mi)
 
 mesh.set_material(0, mi)
+for entry in args.slot_material:
+    slot_name, path = entry.split("=", 1)
+    index = mesh.get_material_index(slot_name)
+    if index < 0:
+        raise RuntimeError(f"no material slot {slot_name} in SM_{NAME}")
+    mesh.set_material(index, eal.load_asset(path))
 box = mesh.get_bounding_box()
 tools = unreal.GrimVaultEditorTools
 body = mesh.get_editor_property("body_setup")

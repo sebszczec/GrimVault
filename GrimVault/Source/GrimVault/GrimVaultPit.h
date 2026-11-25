@@ -3,25 +3,23 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
+#include "GrimVaultStairs.h"
 #include "GrimVaultPit.generated.h"
 
 class UMaterialParameterCollection;
-class UPointLightComponent;
 
 /**
- * Red glow of the stairs-down pit, spawned by ADungeonLevelActor on the "stairs_down" tile (a mesh entry with
- * "actor"). The loader instances SM_Cathedral_StairsDown, whose slab replaces the floor and whose shaft goes
- * down below it; this actor adds two slowly pulsing Hellfire Ember lights: one deep in the shaft (shadowed,
- * so it lights the steps and walls from below) and a soft one at the mouth that spills red over the rim.
- * Its origin is the cell centre at floor height. The pathfinder treats its cell as blocked.
+ * Stairs down, spawned by ADungeonLevelActor on the "stairs_down" tile (mapping "as": "floor" plus "actor").
+ * Placed and turned like the up stairs (AGrimVaultStairs, same 520 uu footprint), with SM_Cathedral_StairsDown:
+ * a pit between the balustrades whose shaft goes 250 uu below the floor. Its walls take the wall material
+ * (slot "Shaft"). The pit has no light of its own, so it stays dark.
  *
- * The model (3 m slab) is wider than its cell, so the neighbouring floor tiles would cover the shaft's mouth:
- * the actor writes PitHole (x, y, radius) to MPC_Dungeon, and the floor material masks out that circle.
- * One pit per level; the last one constructed wins.
+ * The floor tiles under the model would cover the shaft's mouth, so the actor writes PitHole (x, y, half x,
+ * half y) to MPC_Dungeon and the floor material masks out that rectangle. One pit per level; the last one
+ * constructed wins.
  */
 UCLASS()
-class GRIMVAULT_API AGrimVaultPit : public AActor
+class GRIMVAULT_API AGrimVaultPit : public AGrimVaultStairs
 {
 	GENERATED_BODY()
 
@@ -30,7 +28,6 @@ public:
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void BeginPlay() override;
-	virtual void Tick(float DeltaSeconds) override;
 
 private:
 	/** Writes the floor hole for this pit to MPC_Dungeon. */
@@ -39,44 +36,14 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Pit")
 	TSoftObjectPtr<UMaterialParameterCollection> Collection;
 
-	/** Radius of the hole masked out of the floor: the outside of the shaft's mouth (~134 uu). */
-	UPROPERTY(EditAnywhere, Category = "Pit", meta = (ClampMin = "0.0"))
-	float HoleRadius = 135.0f;
-
-	/** Depth of the inner light below the floor, inside the 245 uu shaft. */
-	UPROPERTY(EditAnywhere, Category = "Pit", meta = (ClampMin = "0.0"))
-	float InnerDepth = 160.0f;
-
-	UPROPERTY(EditAnywhere, Category = "Pit", meta = (ClampMin = "0.0"))
-	float InnerIntensity = 60.0f;
-
-	/** Height of the rim light above the floor. */
-	UPROPERTY(EditAnywhere, Category = "Pit", meta = (ClampMin = "0.0"))
-	float RimHeight = 30.0f;
-
-	/** Candelas; lower than a torch, so the red stays an accent (art_cathedral.md: 5 % red). */
-	UPROPERTY(EditAnywhere, Category = "Pit", meta = (ClampMin = "0.0"))
-	float RimIntensity = 12.0f;
-
-	UPROPERTY(EditAnywhere, Category = "Pit", meta = (ClampMin = "1.0"))
-	float RimRadius = 600.0f;
-
+	/** Centre of the shaft's mouth in the model's space (uu). */
 	UPROPERTY(EditAnywhere, Category = "Pit")
-	FLinearColor Color = FLinearColor(FColor(0xC0, 0x30, 0x0A));
+	FVector2D HoleCentre = FVector2D(-17.0f, 2.0f);
 
-	/** Seconds per slow pulse ("demonic sources pulse slowly"). */
-	UPROPERTY(EditAnywhere, Category = "Pit", meta = (ClampMin = "0.1"))
-	float PulsePeriod = 3.5f;
-
-	/** Pulse depth as a fraction of the intensities. */
-	UPROPERTY(EditAnywhere, Category = "Pit", meta = (ClampMin = "0.0", ClampMax = "1.0"))
-	float Pulse = 0.35f;
-
-	UPROPERTY(VisibleAnywhere, Category = "Pit")
-	TObjectPtr<UPointLightComponent> InnerLight;
-
-	UPROPERTY(VisibleAnywhere, Category = "Pit")
-	TObjectPtr<UPointLightComponent> RimLight;
-
-	float Time = 0.0f;
+	/**
+	 * Half size of the hole masked out of the floor, in the model's space: the shaft's inside (89 x 112) plus
+	 * 5 uu hidden under its rim. Turned with the model, so it stays exact for quarter turns only.
+	 */
+	UPROPERTY(EditAnywhere, Category = "Pit")
+	FVector2D HoleExtent = FVector2D(94.0f, 117.0f);
 };

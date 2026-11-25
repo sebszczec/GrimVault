@@ -106,7 +106,7 @@ Masters:
   tangents don't match world mapping. Both have `RoughnessScale` and a `Color` tint (white = no tint).
 - **Floor:** world XY UVs (`TextureWorldSize` 600 = 3×3 tiles) plus parallax occlusion from the
   height map (`HeightRatio` 0.04, `MinSteps`/`MaxSteps`). Blend mode Masked: the opacity mask cuts the
-  stairs-down hole (`/Game/Dungeon/MPC_Dungeon`, `PitHole`; see Prop models). The script creates the MPC if missing.
+  stairs-down shaft's rectangular hole (`/Game/Dungeon/MPC_Dungeon`, `PitHole`; see Prop models). The script creates the MPC if missing.
 - **Wall:** a face texture on the sides (`FaceWorldSize` 400, world XZ or YZ by face direction,
   courses continuous across pieces) and a top texture on the caps (`TopWorldSize` 300). No parallax.
   `FaceTint` (0.95, 1.00, 1.12) and `TopTint` (0.06, 0.065, 0.09) keep faces pale and cool and tops
@@ -177,7 +177,7 @@ live in `/Game/Dungeon/FX`; build them with (same commandlet as above, GrimVault
   ticks before moving the camera for the next shot, or the image shows the next view. Particles run in the editor viewport.
   From Git Bash, prefix with `MSYS_NO_PATHCONV=1` so `/Game/Maps/Dungeon` is not rewritten.
 
-## Prop models (torch, stairs up)
+## Prop models (torch, stairs up and down)
 
 Props are Meshy models: a reference image (text-to-image, approved by the user) → image-to-3d with smart
 topology (`meshy-t2`, PBR 2K) → Blender (global `blender` skill) → `ue_build_prop.py`. Each lives in
@@ -189,20 +189,23 @@ FBX rules (the Blender step bakes these in; measure the GLB first, Meshy normali
 - Z up, metres, LOD group `SM_..._LOD0/1/2` (each half the previous), lightmap UVs in channel 1.
 - `MR` is glTF metallic-roughness (G roughness, B metallic); the normal map is OpenGL, so the import flips green.
 - No `UCX_` meshes: they are not matched inside a LOD-group FBX. Use `--collision capsule|box` instead.
-- Meshy sometimes bakes the reference image's perspective into the mesh (StairsDown: slab tilted 22° against a
-  vertical shaft, outline a parallelogram). Rotating cannot fix that; shear instead (z by x/y, then y by x),
-  scale X and Y separately, and check from above against a bright background for gaps. Its Blender step also
-  lifts the sagging slab outside the rim to 5 mm over the floor.
+- Meshy sometimes bakes the reference image's perspective into the mesh (a tilted slab, a parallelogram
+  outline). Rotating cannot fix that; shear instead (z by x/y, then y by x), scale X and Y separately, and check
+  from above against a bright background for gaps.
+- Meshy meshes are hollow and open underneath, so find openings by casting rays from *above*.
 - A prop wider than its cell sits on the neighbours' floor tiles. Where it must go *below* the floor (the pit's
-  shaft), the floor master masks out a circle: `MPC_Dungeon.PitHole` = (x, y, radius), written by `AGrimVaultPit`
-  (`HoleRadius` 135). Radius 0 means no hole.
+  shaft), the floor master masks out a rectangle: `MPC_Dungeon.PitHole` = (x, y, half x, half y), written by
+  `AGrimVaultPit` (`HoleCentre`/`HoleExtent` in the model's space). Size 0 means no hole.
+- Blender's `prep_for_unreal.py --keep-z` keeps a model that reaches below the floor at its heights. It
+  recalculates normals outwards, so an added open box would end up facing away from its inside; StairsDown's
+  shaft is a closed cup (10 cm walls) for that reason.
 - `--emissive N` makes saturated red texels glow (EmissiveStrength on the instance); Meshy has no emissive map.
 
 | Prop | Pivot and facing | Size | Used by |
 |---|---|---|---|
 | `Torch` | flame base (basket centre); +X away from the wall; the plate's back 25 uu behind (`FlameOut` 45 − wall half-thickness 20) | 67 uu tall, 3041/1519/759 tris, no collision | `AGrimVaultTorch::Bracket` at the flame anchor; `FireLift` (14 uu) raises the fire over the basket, since flame sprites spawn centred |
 | `StairsUp` | base centre on the floor; straight flight climbing towards -X, bottom step towards +X (Meshy built it climbing +X, so the Blender step turns it 180°). The actor turns the mesh by `MeshYaw` (-90: bottom step a quarter turn counter-clockwise from the actor's X) | base 520×520 uu (2.6 cells), 387 uu tall, 8043/4020/2010 tris, `--collision box`; the pathfinder blocks every cell whose centre is under the bounds, and the start cell is the first one along the bottom step's direction whose centre is `FootClearance` (50 uu) past them | `AGrimVaultStairs` (mapping `"stairs_up": {"as": "floor", "actor": ...}`) |
-| `StairsDown` | slab top on the floor (z 0), centred; the shaft goes 245 uu down | slab 300 uu, lying 5 mm over the neighbouring floor; shaft mouth r≈134; 7936/3968/1984 tris, `--collision box` (300×300, up to 100 uu), `--emissive 6` | mapping mesh entry plus `AGrimVaultPit` (pulsing red lights, floor hole) |
+| `StairsDown` | like `StairsUp` (base centre on the floor, entrance towards +X; Meshy built it with the entrance at -Y, so the Blender step turns it +90°), plus a shaft under the pit's opening: inside 178×224 uu centred at (-17, 2), 250 uu deep, material slot `Shaft` | StairsUp's box: 520×520 uu, 387 uu tall (X/Y/Z scaled separately from Meshy's 0.67×1×0.64); 8000/3999/1999 tris; `--collision box --emissive 0 --slot-material Shaft=/Game/Dungeon/Cathedral/Wall/Materials/MI_Cathedral_Wall_Plain.MI_Cathedral_Wall_Plain` (world-aligned brick) | `AGrimVaultPit`, a subclass of `AGrimVaultStairs` (mapping `"stairs_down": {"as": "floor", "actor": ...}`): same placement and blocking, plus the floor hole; no light in the pit (kept dark on purpose) |
 
 Import (editor closed, same commandlet as above):
 ```

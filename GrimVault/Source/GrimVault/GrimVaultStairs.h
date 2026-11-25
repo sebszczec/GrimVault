@@ -35,7 +35,7 @@ public:
 	/** World box the model covers (from the mesh bounds); the pathfinder blocks the cells inside it. */
 	FBox GetFootprint() const;
 
-private:
+protected:
 	/** Pivot at the base centre on the floor, bottom step towards +X. */
 	UPROPERTY(EditAnywhere, Category = "Stairs")
 	TSoftObjectPtr<UStaticMesh> StairsMesh;

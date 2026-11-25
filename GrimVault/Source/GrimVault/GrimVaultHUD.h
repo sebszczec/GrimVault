@@ -45,6 +45,7 @@ private:
 	TArray<uint8> Explored;
 	TSet<FIntPoint> TorchCells;
 	TSet<FIntPoint> StairsCells;
+	TSet<FIntPoint> PitCells;
 
 	/** FPS shown, refreshed a few times a second from the frames counted since the last refresh. */
 	float ShownFps = 0.0f;
