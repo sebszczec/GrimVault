@@ -24,6 +24,11 @@ class UStaticMesh;
  * joined to its neighbours, and only adds its own actor, e.g. a wall with a torch:
  *   { "torch": { "as": "wall", "actor": "/Script/GrimVault.GrimVaultTorch" } }
  * GetTileName reports such a tile under the "as" name.
+ * A thin-wall entry may add "decals": a deferred-decal material whose sheet holds a grid of frames
+ * (as made by GrimVault's ue_build_decal.py), placed on some straight wall faces that look onto walkable cells:
+ *   "decals": { "material": "/Game/.../MI_Cathedral_WallSymbols.MI_Cathedral_WallSymbols", "frames": 9,
+ *               "chance": 0.1, "size": [90, 140], "height": [100, 150], "spacing": 4, "clear": 2, "seed": 1 }
+ * See FWallDecals for the fields. The choice is random but fixed for a level and seed.
  * Names missing from the mapping are skipped. The same mapping file is used by
  * the Python importer in unreal/python.
  */
@@ -98,6 +103,25 @@ private:
 		bool bSolid = false;
 	};
 
+	/** "decals" mapping option of a thin wall: symbols, stains... projected on its faces. */
+	struct FWallDecals
+	{
+		FString MaterialPath;
+		/** Frames in the material's sheet; each decal sets the material's "Frame" to one of 0..Frames-1. */
+		int32 Frames = 1;
+		/** Chance that an eligible face gets a decal. */
+		float Chance = 0.1f;
+		/** Decal width and height range (uu), picked per decal; capped at the cell size. */
+		FVector2D Size = FVector2D(90.0, 140.0);
+		/** Range of the decal centre's height above the floor (uu). */
+		FVector2D Height = FVector2D(100.0, 150.0);
+		/** Minimum distance in cells (Chebyshev) between two decals. */
+		int32 Spacing = 4;
+		/** Distance in cells (Chebyshev) kept free around tiles with "as" (torches, stairs). */
+		int32 Clear = 2;
+		int32 Seed = 1;
+	};
+
 	/** One mapping value: the mesh and how to place it relative to its cell point. */
 	struct FMeshEntry
 	{
@@ -107,6 +131,7 @@ private:
 		FString MaterialPath;
 		TOptional<FLinearColor> Color;
 		TOptional<FThinWall> Thin;
+		TOptional<FWallDecals> Decals;
 		/** Class path of an actor spawned on each tile. Empty for none. */
 		FString ActorClass;
 		/** "as": mapping name the tile is built as. Empty for none. */
@@ -132,6 +157,13 @@ private:
 	 * The actor is transient, so it is never saved with the map and Rebuild replaces it.
 	 */
 	void SpawnTileActor(int32 X, int32 Y, const FMeshEntry& Entry);
+	/**
+	 * Decals of every thin-wall entry with "decals". Eligible faces are the full-length ones: the wall
+	 * cell continues on both sides along the face and the cell in front is walkable. The decal's X axis
+	 * points into the wall and its Y axis down, so the sheet shows upright (decal U runs along local Z, V along Y).
+	 * Features are the tiles with "as" (cell index), kept clear by "clear".
+	 */
+	void AddWallDecals(const TMap<FString, FMeshEntry>& Mapping, const TArray<TPair<int32, const FMeshEntry*>>& Features);
 
 	/** Tile names from the last Rebuild, row-major, with "as" applied. */
 	TArray<FName> Tiles;

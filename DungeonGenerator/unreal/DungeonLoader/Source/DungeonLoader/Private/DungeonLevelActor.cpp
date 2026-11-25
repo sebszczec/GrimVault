@@ -1,5 +1,6 @@
 #include "DungeonLevelActor.h"
 
+#include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Containers/Ticker.h"
 #include "Dom/JsonObject.h"
@@ -54,6 +55,22 @@ namespace
 			}
 		}
 		OutVector = FVector(Components[0], Components[1], Components[2]);
+		return true;
+	}
+
+	/** Reads a [min, max] array field. Returns false when the field is missing or malformed. */
+	bool TryGetRange(const FJsonObject& Object, const TCHAR* Field, FVector2D& OutRange)
+	{
+		const TArray<TSharedPtr<FJsonValue>>* Values = nullptr;
+		double Min = 0.0;
+		double Max = 0.0;
+		if (!Object.TryGetArrayField(Field, Values) || Values->Num() != 2 ||
+			!(*Values)[0].IsValid() || !(*Values)[0]->TryGetNumber(Min) ||
+			!(*Values)[1].IsValid() || !(*Values)[1]->TryGetNumber(Max))
+		{
+			return false;
+		}
+		OutRange = FVector2D(FMath::Min(Min, Max), FMath::Max(Min, Max));
 		return true;
 	}
 }
@@ -151,6 +168,27 @@ void ADungeonLevelActor::Rebuild()
 					UE_LOG(LogDungeonLoader, Warning, TEXT("Mapping \"%s\" thin needs positive \"thickness\" and \"height\"; drawing whole cells"), *Pair.Key);
 				}
 			}
+			const TSharedPtr<FJsonObject>* DecalsObject = nullptr;
+			if ((*Object)->TryGetObjectField(TEXT("decals"), DecalsObject))
+			{
+				FWallDecals Decals;
+				if (!Entry.Thin.IsSet() || !(*DecalsObject)->TryGetStringField(TEXT("material"), Decals.MaterialPath))
+				{
+					UE_LOG(LogDungeonLoader, Warning, TEXT("Mapping \"%s\" decals need \"thin\" and a \"material\"; ignoring them"), *Pair.Key);
+				}
+				else
+				{
+					(*DecalsObject)->TryGetNumberField(TEXT("frames"), Decals.Frames);
+					(*DecalsObject)->TryGetNumberField(TEXT("chance"), Decals.Chance);
+					TryGetRange(**DecalsObject, TEXT("size"), Decals.Size);
+					TryGetRange(**DecalsObject, TEXT("height"), Decals.Height);
+					(*DecalsObject)->TryGetNumberField(TEXT("spacing"), Decals.Spacing);
+					(*DecalsObject)->TryGetNumberField(TEXT("clear"), Decals.Clear);
+					(*DecalsObject)->TryGetNumberField(TEXT("seed"), Decals.Seed);
+					Decals.Frames = FMath::Max(Decals.Frames, 1);
+					Entry.Decals = Decals;
+				}
+			}
 			Mapping.Add(Pair.Key, Entry);
 		}
 		else
@@ -233,6 +271,7 @@ void ADungeonLevelActor::Rebuild()
 	}
 
 	AddEnclosedFill(Mapping);
+	AddWallDecals(Mapping, Features);
 
 	const TArray<TSharedPtr<FJsonValue>>* Markers = nullptr;
 	if (Level->TryGetArrayField(TEXT("markers"), Markers))
@@ -269,14 +308,14 @@ void ADungeonLevelActor::Rebuild()
 void ADungeonLevelActor::ClearComponents()
 {
 	// MeshComponents is transient, so after a map reload it is empty while the saved
-	// instance components are still attached. Remove every instanced mesh component.
+	// instance components are still attached. Remove every instanced mesh and decal component.
 	const TArray<UActorComponent*> Existing = GetInstanceComponents();
 	for (UActorComponent* Component : Existing)
 	{
-		if (UInstancedStaticMeshComponent* Mesh = Cast<UInstancedStaticMeshComponent>(Component))
+		if (Component && (Component->IsA<UInstancedStaticMeshComponent>() || Component->IsA<UDecalComponent>()))
 		{
-			RemoveInstanceComponent(Mesh);
-			Mesh->DestroyComponent();
+			RemoveInstanceComponent(Component);
+			Component->DestroyComponent();
 		}
 	}
 	MeshComponents.Empty();
@@ -475,6 +514,96 @@ void ADungeonLevelActor::AddThinWall(int32 X, int32 Y, const FString& Name, cons
 					FVector(Fill->Scale.X * 0.5, Fill->Scale.Y * 0.5, Fill->Scale.Z)));
 			}
 		}
+	}
+}
+
+void ADungeonLevelActor::AddWallDecals(const TMap<FString, FMeshEntry>& Mapping, const TArray<TPair<int32, const FMeshEntry*>>& Features)
+{
+	TArray<FIntPoint> FeatureCells;
+	for (const TPair<int32, const FMeshEntry*>& Feature : Features)
+	{
+		FeatureCells.Add(FIntPoint(Feature.Key % GridSize.X, Feature.Key / GridSize.X));
+	}
+	auto Near = [](const TArray<FIntPoint>& Cells, FIntPoint Cell, int32 Distance)
+	{
+		return Cells.ContainsByPredicate([Cell, Distance](const FIntPoint& Other)
+		{
+			return FMath::Max(FMath::Abs(Other.X - Cell.X), FMath::Abs(Other.Y - Cell.Y)) <= Distance;
+		});
+	};
+
+	for (const TPair<FString, FMeshEntry>& Pair : Mapping)
+	{
+		if (!Pair.Value.Decals.IsSet())
+		{
+			continue;
+		}
+		const FWallDecals& Decals = Pair.Value.Decals.GetValue();
+		const FThinWall& Thin = Pair.Value.Thin.GetValue();
+		UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, *Decals.MaterialPath);
+		if (!Material)
+		{
+			UE_LOG(LogDungeonLoader, Warning, TEXT("Decal material not found: %s"), *Decals.MaterialPath);
+			continue;
+		}
+
+		const FName Kind(*Pair.Key);
+		FRandomStream Random(Decals.Seed);
+		TArray<FIntPoint> Placed;
+		const FIntPoint Directions[] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+		for (int32 Y = 0; Y < GridSize.Y; ++Y)
+		{
+			for (int32 X = 0; X < GridSize.X; ++X)
+			{
+				const FIntPoint Cell(X, Y);
+				if (GetTileName(Cell) != Kind)
+				{
+					continue;
+				}
+				for (const FIntPoint& Direction : Directions)
+				{
+					// Roll first, so one face's checks do not shift the dice for the others.
+					const bool bRoll = Random.FRand() < Decals.Chance;
+					const FIntPoint Along(Direction.Y, Direction.X);
+					if (!bRoll || !IsWalkable(Cell + Direction) || GetTileName(Cell + Along) != Kind || GetTileName(Cell - Along) != Kind ||
+						Near(FeatureCells, Cell, Decals.Clear) || Near(Placed, Cell, Decals.Spacing - 1))
+					{
+						continue;
+					}
+					Placed.Add(Cell);
+
+					const double Size = FMath::Min(Random.FRandRange(Decals.Size.X, Decals.Size.Y), double(CellSize));
+					const double Shift = (CellSize - Size) * 0.5 * Random.FRandRange(-1.0, 1.0);
+					const double Height = FMath::Clamp(Random.FRandRange(Decals.Height.X, Decals.Height.Y), Size * 0.5 + 5.0, Thin.Height - Size * 0.5 - 5.0);
+					const FVector Out(Direction.X, Direction.Y, 0.0);
+					const FVector Side(Along.X, Along.Y, 0.0);
+					const FVector Centre = FVector((X + 0.5) * CellSize, (Y + 0.5) * CellSize, Height) + Out * (Thin.Thickness * 0.5) + Side * Shift;
+					// X into the wall; Z to the viewer's right (decal U); then Y points down (decal V). A small random tilt.
+					const FVector Into = -Out;
+					const FQuat Rotation = FRotationMatrix::MakeFromXZ(Into, FVector(-Into.Y, Into.X, 0.0)).ToQuat() *
+						FQuat(FVector::XAxisVector, FMath::DegreesToRadians(Random.FRandRange(-12.0, 12.0)));
+
+					const FName ComponentName = MakeUniqueObjectName(this, UDecalComponent::StaticClass(), FName(*FString::Printf(TEXT("Decal_%s"), *Pair.Key)));
+					UDecalComponent* Decal = NewObject<UDecalComponent>(this, ComponentName);
+					Decal->SetDecalMaterial(Material);
+					// Thin box: deep enough for the wall face only, so nothing walking past gets painted.
+					Decal->DecalSize = FVector(12.0, Size * 0.5, Size * 0.5);
+					// The camera is high up, so the default fade would hide them.
+					Decal->SetFadeScreenSize(0.0f);
+					Decal->SetRelativeTransform(FTransform(Rotation, Centre));
+					Decal->AttachToComponent(RootComponent, FAttachmentTransformRules::KeepRelativeTransform);
+					Decal->RegisterComponent();
+					AddInstanceComponent(Decal);
+					if (UMaterialInstanceDynamic* Instance = Decal->CreateDynamicMaterialInstance())
+					{
+						Instance->SetScalarParameterValue(TEXT("Frame"), Random.RandRange(0, Decals.Frames - 1));
+						Instance->SetScalarParameterValue(TEXT("Mirror"), Random.FRand() < 0.5f ? 1.0f : 0.0f);
+						Instance->SetScalarParameterValue(TEXT("Opacity"), Random.FRandRange(0.75, 1.0));
+					}
+				}
+			}
+		}
+		UE_LOG(LogDungeonLoader, Log, TEXT("Placed %d \"%s\" decals"), Placed.Num(), *Pair.Key);
 	}
 }
 

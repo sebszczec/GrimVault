@@ -1,6 +1,6 @@
 ---
 name: tile-texture
-description: Create and install dungeon tile textures (floors and walls) for GrimVault. Covers writing an AI image prompt (Nano Banana / Gemini), turning generated colour + height images into PBR sets, importing them into Unreal with world-aligned materials, and hooking them into Dungeon/mapping.json. Use when the user asks for floor or wall art, a texture prompt, a new variant or theme, or says a tile looks wrong in game (missing, checkered, too small, flat, wrong lighting).
+description: Create and install dungeon tile textures (floors and walls) and wall decals (blood symbols) for GrimVault. Covers writing an AI image prompt (Nano Banana / Gemini), turning generated colour + height images into PBR sets, importing them into Unreal with world-aligned materials, and hooking them into Dungeon/mapping.json. Use when the user asks for floor or wall art, a texture prompt, a new variant or theme, or says a tile looks wrong in game (missing, checkered, too small, flat, wrong lighting).
 ---
 
 # Tile textures (floor, wall)
@@ -176,6 +176,33 @@ live in `/Game/Dungeon/FX`; build them with (same commandlet as above, GrimVault
   for shaders, then `AutomationLibrary.take_high_res_screenshot`. It captures on a later frame, so wait a few
   ticks before moving the camera for the next shot, or the image shows the next view. Particles run in the editor viewport.
   From Git Bash, prefix with `MSYS_NO_PATHCONV=1` so `/Game/Maps/Dungeon` is not rewritten.
+
+## Wall decals (blood symbols)
+
+Symbols painted on walls are deferred decals that the loader places, not part of the wall texture. Source:
+`Dungeon/Art/<Theme>/<Name>/` (no spaces in the folder name: the commandlet splits `-script=` arguments on them),
+holding one 2K Nano Banana sheet: a 3×3 grid of symbols in dried blood on **flat pure white** (the generator
+cannot output alpha, so white becomes transparent), each symbol well inside its cell, plus a matching height map
+(paper black, crust white). Cathedral's is `WallSymbols`.
+```
+python -I .claude/skills/tile-texture/scripts/make_decal.py --colour "<sheet>" --height "<height>" \
+  --name T_<Theme>_<Name> --preview <scratchpad dir>
+... -script=.../scripts/ue_build_decal.py --theme <Theme> --name <Name> [--frames 3] [--tint R,G,B] [--rebuild]
+```
+- `make_decal.py` writes `_D` (RGBA, alpha from how far the darkest channel is below white), `_N` and `_H`. Each
+  frame's height is normalised on its own. `--thicken` (5 px) widens the strokes and the alpha is hard-edged: the game
+  camera sees wall faces at a grazing angle (55° down, 45° to the wall), so a 200 uu symbol is only ~40–90 px on
+  screen, and thin dry-brush strokes or semi-transparent haze turn into a stain. The import sharpens mips (`TMGS_SHARPEN4`). Check its `edge` numbers (a frame whose symbol touches its cell gets cut
+  off) and the preview (decal over grey stone, normal map).
+- `M_<Theme>_<Name>` is a translucent deferred decal: `Frame` (0 = top left, row by row), `Mirror`, `Opacity`,
+  `Color`, `RoughnessThin`/`RoughnessThick` (lerped by height, so thick crust glints). Cathedral's instance has
+  `Color` (1.2, 0.6, 0.6), which pulls the brownish paint towards Dried Blood `#5A0E0E`.
+- Placement is the wall mapping entry's `"decals"` block (`DungeonLevelActor.h`): `chance` per eligible face (a
+  full-length wall face in front of a walkable cell), `size`/`height` ranges (Cathedral: 170–200 uu, nearly the full 250 uu wall, centre 115–135), `spacing` between decals, `clear`
+  cells around torches and stairs, `seed`. Each decal is a `UDecalComponent` on the dungeon actor with its own
+  dynamic instance (random frame, mirror, opacity, ±12° tilt), with `FadeScreenSize` 0 so the high camera does not fade it.
+  Decal UVs run U along the decal's local Z and V along local Y, so the loader points X into the wall, Z to the
+  viewer's right and Y down; flip that and the drips run up. `LogDungeonLoader` reports `Placed N "wall" decals`.
 
 ## Prop models (torch, stairs up and down)
 
