@@ -1,0 +1,25 @@
+{
+  "resource": "text-to-image",
+  "task": {
+    "id": "01a20f03-9fa8-734b-8f2d-f5bc4fcec937",
+    "type": "text-to-image",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "preceding_tasks": 0,
+    "created_at": 1795548225709,
+    "started_at": 1795548225745,
+    "finished_at": 1795548252098,
+    "expires_at": 1795807452098,
+    "image_urls": [
+      "https://assets.meshy.ai/30a4ad97-b7f3-4182-9937-df3e0a03917f/uploads/image_01a20f03-9fa8-734b-8f2d-f5bc4fcec937_0.png?Expires=1795807452&Signature=NnCQ-GZcVVRUW3lDRmugTKlHPocz1TGAtfWsA6IJanbT~zW~p1XgsFPYoErOycPSZjW5n8VGjvv8SEPg68jvfLsXEEm7f566f7cCqxnYYtHL~4v2iYCwTKg5op7or865-7iqSkGdAEo97q7x7J6HHs99jAbD5qIEC~uss54DmxKOtwzeOOP590hhH92U1jcBwm3o05zHztUac50Ny-YdoJ64ifSMHT3-m0taynFxMZHXnXOc5u~wH0~22faf6A~m6GmVlWPnVVu5bMVs8u6NF9s~8-czkHteXSi2ah7ZdH-NknubOiyIxkB4xA7WzmYKlKuCh0LXh584~to8cbb6tg__&Key-Pair-Id=K1VGYTHIYLM9UM"
+    ],
+    "consumed_credits": 9,
+    "ai_model": "gpt-image-2-5-flare",
+    "prompt": "Single game prop: a freestanding narrow spiral staircase of worn dark grey cathedral stone (Cathedral Granite #2B2830, worn edges Weathered Limestone #4A4540) winding upward around a thick central gothic stone pillar, about one and a half full turns, on a square stone base. Chunky worn steps with chipped edges, layered ivory wax drips (#B8A98A) and short candle stubs on some steps, a broken hand-forged black iron railing (#26262A) on the outer edge with a few bent and missing posts. The top of the stair ends abruptly with a broken last step, as if leading up into darkness. Old, dusty, abandoned, the least corrupted place in a dark gothic underground cathedral: no blood, no red glow. Dark gothic fantasy, muted desaturated palette. Chunky readable silhouette from above, simple low-poly friendly shapes, no thin wires. Whole object visible, isometric three-quarter view from above at about 45 degrees, centered, isolated on plain flat mid grey background, soft even studio light, no shadows. Negative: flames, fire, glow, blood, bright colors, cartoon, clean, modern, text, letters, watermark, background scene, walls, ceiling, people."
+  },
+  "saved_files": [
+    "C:\\Users\\sebsz\\source\\repos\\Grimvault\\GrimVault\\Dungeon\\Art\\Cathedral\\StairsUp\\meshy_output\\stairs-ref\\image_0.png"
+  ],
+  "skipped": [],
+  "downloaded_at": "2026-11-24T19:24:19.514Z"
+}

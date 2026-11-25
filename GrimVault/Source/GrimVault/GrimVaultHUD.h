@@ -44,6 +44,7 @@ private:
 	/** 1 for each explored cell, row-major. */
 	TArray<uint8> Explored;
 	TSet<FIntPoint> TorchCells;
+	TSet<FIntPoint> StairsCells;
 
 	/** FPS shown, refreshed a few times a second from the frames counted since the last refresh. */
 	float ShownFps = 0.0f;

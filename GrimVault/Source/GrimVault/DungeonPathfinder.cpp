@@ -4,13 +4,52 @@
 
 #include "Algo/Reverse.h"
 #include "DungeonLevelActor.h"
+#include "EngineUtils.h"
+#include "GrimVaultPit.h"
+#include "GrimVaultStairs.h"
 
 namespace
 {
 	/** How far (in cells) to look for a walkable cell when a point lands on a wall or void cell. */
 	constexpr int32 SnapRadius = 2;
 
-	bool NearestWalkable(const ADungeonLevelActor& Dungeon, const FVector& World, FIntPoint& OutCell)
+	/**
+	 * Cells a model fills: the stairs are walkable in the template, but the up stairs (AGrimVaultStairs,
+	 * reported as floor, their "as") and the stairs-down pit (AGrimVaultPit) block them with collision.
+	 */
+	TSet<FIntPoint> FilledCells(const ADungeonLevelActor& Dungeon)
+	{
+		TSet<FIntPoint> Cells;
+		for (TActorIterator<AGrimVaultStairs> It(Dungeon.GetWorld()); It; ++It)
+		{
+			// The model can be wider than its cell: block every cell whose centre it covers.
+			const FBox Box = It->GetFootprint();
+			const FIntPoint Min = Dungeon.WorldToCell(Box.Min), Max = Dungeon.WorldToCell(Box.Max);
+			for (int32 Y = Min.Y; Y <= Max.Y; ++Y)
+			{
+				for (int32 X = Min.X; X <= Max.X; ++X)
+				{
+					if (Box.IsInsideXY(Dungeon.CellCentre(FIntPoint(X, Y))))
+					{
+						Cells.Add(FIntPoint(X, Y));
+					}
+				}
+			}
+			Cells.Add(Dungeon.WorldToCell(It->GetActorLocation()));
+		}
+		for (TActorIterator<AGrimVaultPit> It(Dungeon.GetWorld()); It; ++It)
+		{
+			Cells.Add(Dungeon.WorldToCell(It->GetActorLocation()));
+		}
+		return Cells;
+	}
+
+	bool IsPassable(const ADungeonLevelActor& Dungeon, const TSet<FIntPoint>& Filled, const FIntPoint& Cell)
+	{
+		return Dungeon.IsWalkable(Cell) && !Filled.Contains(Cell);
+	}
+
+	bool NearestWalkable(const ADungeonLevelActor& Dungeon, const TSet<FIntPoint>& Filled, const FVector& World, FIntPoint& OutCell)
 	{
 		const FIntPoint Cell = Dungeon.WorldToCell(World);
 		double BestDistance = TNumericLimits<double>::Max();
@@ -20,7 +59,7 @@ namespace
 			for (int32 DX = -SnapRadius; DX <= SnapRadius; ++DX)
 			{
 				const FIntPoint Candidate = Cell + FIntPoint(DX, DY);
-				if (!Dungeon.IsWalkable(Candidate))
+				if (!IsPassable(Dungeon, Filled, Candidate))
 				{
 					continue;
 				}
@@ -40,7 +79,7 @@ namespace
 	 * True when every cell under the straight line between two world points is walkable. A's own
 	 * cell is allowed: the mover may stand on the floor beside a thin wall, inside a wall cell.
 	 */
-	bool IsLineWalkable(const ADungeonLevelActor& Dungeon, const FVector& A, const FVector& B, double CellSize)
+	bool IsLineWalkable(const ADungeonLevelActor& Dungeon, const TSet<FIntPoint>& Filled, const FVector& A, const FVector& B, double CellSize)
 	{
 		const FIntPoint StartCell = Dungeon.WorldToCell(A);
 		const double Length = FVector::Dist2D(A, B);
@@ -48,7 +87,7 @@ namespace
 		for (int32 Step = 0; Step <= Steps; ++Step)
 		{
 			const FIntPoint Cell = Dungeon.WorldToCell(FMath::Lerp(A, B, double(Step) / Steps));
-			if (Cell != StartCell && !Dungeon.IsWalkable(Cell))
+			if (Cell != StartCell && !IsPassable(Dungeon, Filled, Cell))
 			{
 				return false;
 			}
@@ -71,7 +110,8 @@ bool DungeonPathfinder::FindPath(const ADungeonLevelActor& Dungeon, const FVecto
 	const FIntPoint Grid = Dungeon.GetGridSize();
 	FIntPoint Start;
 	FIntPoint Goal;
-	if (Grid.X <= 0 || !NearestWalkable(Dungeon, From, Start) || !NearestWalkable(Dungeon, To, Goal))
+	const TSet<FIntPoint> Filled = FilledCells(Dungeon);
+	if (Grid.X <= 0 || !NearestWalkable(Dungeon, Filled, From, Start) || !NearestWalkable(Dungeon, Filled, To, Goal))
 	{
 		return false;
 	}
@@ -115,13 +155,13 @@ bool DungeonPathfinder::FindPath(const ADungeonLevelActor& Dungeon, const FVecto
 		for (const FIntPoint& Direction : Directions)
 		{
 			const FIntPoint Next = Cell + Direction;
-			if (!Dungeon.IsWalkable(Next))
+			if (!IsPassable(Dungeon, Filled, Next))
 			{
 				continue;
 			}
 			const bool bDiagonal = Direction.X != 0 && Direction.Y != 0;
 			// Moving diagonally past a wall corner would clip it.
-			if (bDiagonal && (!Dungeon.IsWalkable(Cell + FIntPoint(Direction.X, 0)) || !Dungeon.IsWalkable(Cell + FIntPoint(0, Direction.Y))))
+			if (bDiagonal && (!IsPassable(Dungeon, Filled, Cell + FIntPoint(Direction.X, 0)) || !IsPassable(Dungeon, Filled, Cell + FIntPoint(0, Direction.Y))))
 			{
 				continue;
 			}
@@ -162,7 +202,7 @@ bool DungeonPathfinder::FindPath(const ADungeonLevelActor& Dungeon, const FVecto
 		int32 Furthest = Current + 1;
 		for (int32 Candidate = Points.Num() - 1; Candidate > Current + 1; --Candidate)
 		{
-			if (IsLineWalkable(Dungeon, Points[Current], Points[Candidate], CellSize))
+			if (IsLineWalkable(Dungeon, Filled, Points[Current], Points[Candidate], CellSize))
 			{
 				Furthest = Candidate;
 				break;

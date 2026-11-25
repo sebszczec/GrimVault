@@ -11,6 +11,7 @@
 #include "RenderUtils.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "GrimVaultStairs.h"
 #include "GrimVaultTorch.h"
 #include "Misc/App.h"
 
@@ -81,6 +82,12 @@ void AGrimVaultHUD::ResetMap(const ADungeonLevelActor& Dungeon)
 	for (TActorIterator<AGrimVaultTorch> It(GetWorld()); It; ++It)
 	{
 		TorchCells.Add(Dungeon.WorldToCell(It->GetActorLocation()));
+	}
+	// The up stairs likewise report as floor.
+	StairsCells.Reset();
+	for (TActorIterator<AGrimVaultStairs> It(GetWorld()); It; ++It)
+	{
+		StairsCells.Add(Dungeon.WorldToCell(It->GetActorLocation()));
 	}
 }
 
@@ -194,6 +201,14 @@ void AGrimVaultHUD::DrawMinimap(float Scale)
 				RunStart = X;
 				RunColor = Color;
 			}
+		}
+	}
+
+	for (const FIntPoint& Stairs : StairsCells)
+	{
+		if (Stairs.X >= 0 && Stairs.Y >= 0 && Stairs.X < Grid.X && Stairs.Y < Grid.Y && Explored[Stairs.Y * Grid.X + Stairs.X])
+		{
+			AddQuad(FVector2D(Stairs.X, Stairs.Y), FVector2D(Stairs.X + 1.0, Stairs.Y + 1.0), TileColor(TEXT("stairs_up")));
 		}
 	}
 

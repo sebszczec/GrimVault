@@ -194,8 +194,35 @@ def build_floor_master():
     # Texture u = +X, image-up = -Y, out of surface = +Z.
     normal_ws = custom(mat, "FloorNormalWS", "return normalize(float3(T.x, -T.y, T.z));",
                        [("T", s["N"], "RGB")], FLOAT3, -500, 0)
+    pit_hole_mask(mat, world)
     finish(mat, (s["D"], "RGB"), normal_ws, (s["R"], "R"), (s["AO"], "R"))
     return mat
+
+
+def pit_collection():
+    """/Game/Dungeon/MPC_Dungeon: PitHole = (x, y, radius, 0) in world uu, set by AGrimVaultPit; radius 0 = no hole."""
+    path = "/Game/Dungeon/MPC_Dungeon"
+    if eal.does_asset_exist(path):
+        return eal.load_asset(path)
+    mpc = asset_tools.create_asset("MPC_Dungeon", "/Game/Dungeon", unreal.MaterialParameterCollection,
+                                   unreal.MaterialParameterCollectionFactoryNew())
+    param = unreal.CollectionVectorParameter()
+    param.set_editor_property("parameter_name", "PitHole")
+    param.set_editor_property("default_value", unreal.LinearColor(0, 0, 0, 0))
+    mpc.set_editor_property("vector_parameters", [param])
+    eal.save_loaded_asset(mpc)
+    return mpc
+
+
+def pit_hole_mask(mat, world):
+    """Masked floor with a round hole where the stairs-down shaft is wider than its own cell."""
+    hole = lib.create_material_expression(mat, unreal.MaterialExpressionCollectionParameter, -500, 1100)
+    hole.set_editor_property("collection", pit_collection())
+    hole.set_editor_property("parameter_name", "PitHole")
+    mask = custom(mat, "PitHoleMask", "return (H.z <= 0 || distance(P.xy, H.xy) > H.z) ? 1.0 : 0.0;",
+                  [("P", world, ""), ("H", hole, "")], FLOAT1, -250, 1100)
+    lib.connect_material_property(mask, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
 
 
 # --- wall master: face texture on the sides, top texture on the caps -------------------------

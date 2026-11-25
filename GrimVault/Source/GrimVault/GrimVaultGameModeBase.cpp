@@ -15,6 +15,7 @@
 #include "GrimVaultCharacter.h"
 #include "GrimVaultHUD.h"
 #include "GrimVaultPlayerController.h"
+#include "GrimVaultStairs.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 
@@ -113,7 +114,22 @@ FVector AGrimVaultGameModeBase::GetStartLocation() const
 {
 	if (Dungeon && Dungeon->HasPlayerStart())
 	{
-		return Dungeon->GetPlayerStartLocation() + FVector(0.0f, 0.0f, SpawnHeight);
+		FVector Location = Dungeon->GetPlayerStartLocation();
+		// The start marker sits on the up stairs, whose model covers the cells around it: start at their foot
+		// instead, on the first cell past the footprint the bottom step faces.
+		const FIntPoint Cell = Dungeon->WorldToCell(Location);
+		for (TActorIterator<AGrimVaultStairs> It(GetWorld()); It; ++It)
+		{
+			if (Dungeon->WorldToCell(It->GetActorLocation()) == Cell)
+			{
+				const FVector Foot = It->GetFootDirection();
+				const FVector Reach = It->GetFootprint().GetExtent() * Foot.GetAbs();
+				const int32 Cells = FMath::Max(1, FMath::CeilToInt((Reach.X + Reach.Y + FootClearance) / Dungeon->CellSize));
+				Location = Dungeon->CellCentre(Dungeon->WorldToCell(It->GetActorLocation() + Foot * Cells * Dungeon->CellSize));
+				break;
+			}
+		}
+		return Location + FVector(0.0f, 0.0f, SpawnHeight);
 	}
 	const FIntPoint Grid = Dungeon ? Dungeon->GetGridSize() : FIntPoint::ZeroValue;
 	const float Cell = Dungeon ? Dungeon->CellSize : CellSize;

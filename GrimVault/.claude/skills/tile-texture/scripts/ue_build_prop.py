@@ -1,15 +1,20 @@
-"""Import the torch model into Unreal and build its material.
+"""Import a prop model (e.g. Torch, StairsUp) into Unreal and build its material.
 
 Run headless (editor closed) through the pythonscript commandlet, like ue_build_tile.py.
-args: --theme Cathedral [--rebuild]
+args: --theme Cathedral --prop Torch [--rebuild]
 
-Sources come from GrimVault/Dungeon/Art/<Theme>/Torch/:
-  SM_<Theme>_Torch.fbx  (LOD group, pivot at the flame base, +X away from the wall)
-  T_<Theme>_Torch_{D,N,MR}.png  (MR is glTF metallic-roughness: G = roughness, B = metallic)
-- Always (re)imports them into /Game/Dungeon/<Theme>/Torch.
-- Creates the master M_<Theme>_Torch only if missing (or with --rebuild, which resets it).
-- Points MI_<Theme>_Torch at the textures and assigns it to the mesh. Existing instance tuning is kept.
-AGrimVaultTorch loads the mesh into its Bracket component, which hangs from the flame anchor.
+Sources come from GrimVault/Dungeon/Art/<Theme>/<Prop>/, made from a Meshy GLB with Blender:
+  SM_<Theme>_<Prop>.fbx  (LOD group SM_..._LOD0..N, optional UCX_ collision, metres)
+  T_<Theme>_<Prop>_{D,N,MR}.png  (MR is glTF metallic-roughness: G = roughness, B = metallic)
+- Always (re)imports them into /Game/Dungeon/<Theme>/<Prop>.
+- Creates the master M_<Theme>_<Prop> only if missing (or with --rebuild, which resets it).
+- Points MI_<Theme>_<Prop> at the textures and assigns it to the mesh. Existing instance tuning is kept.
+- The master's emissive glows where the base colour is saturated red (EmissiveStrength, 0 by default;
+  --emissive sets it on the instance). Masters made before that need --rebuild to get it.
+--collision capsule fits an upright capsule to the mesh bounds; --collision box covers the bounds from their
+bottom to at least 100 uu above the floor (for a pit); without it the mesh has no collision.
+EditorStaticMeshLibrary's collision calls do nothing in the commandlet, so the shape is written as
+text through unreal.GrimVaultEditorTools (the GrimVault module must be built).
 """
 import argparse
 import sys
@@ -18,13 +23,20 @@ import unreal
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--theme", required=True)
+parser.add_argument("--prop", required=True)
 parser.add_argument("--rebuild", action="store_true")
+parser.add_argument("--collision", choices=["none", "capsule", "box"], default="none",
+                    help="simple collision fitted to the mesh bounds (UCX_ meshes do not survive a LOD-group FBX)")
+parser.add_argument("--emissive", type=float,
+                    help="set the instance's EmissiveStrength: the red parts of the base colour glow (0 = off, the default)")
+parser.add_argument("--collision-radius", type=float,
+                    help="capsule radius in uu instead of the fitted one, e.g. to keep a neighbouring cell free")
 args = parser.parse_args(sys.argv[1:])
 
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
-SRC = f"{PROJECT}Dungeon/Art/{args.theme}/Torch"
-BASE = f"/Game/Dungeon/{args.theme}/Torch"
-NAME = f"{args.theme}_Torch"
+SRC = f"{PROJECT}Dungeon/Art/{args.theme}/{args.prop}"
+BASE = f"/Game/Dungeon/{args.theme}/{args.prop}"
+NAME = f"{args.theme}_{args.prop}"
 MASTER = f"M_{NAME}"
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -58,7 +70,7 @@ for suffix, (srgb, compression, _, _) in MAPS.items():
     tex.set_editor_property("compression_settings", compression)
     if suffix == "N":
         tex.set_editor_property("flip_green_channel", True)  # glTF normals are OpenGL (+Y)
-    # Torches spawn at runtime, so streamed mips would start blurry.
+    # Props spawn at runtime, so streamed mips would start blurry.
     tex.set_editor_property("never_stream", True)
     eal.save_loaded_asset(tex)
     textures[suffix] = tex
@@ -127,6 +139,22 @@ def build_master():
                                   unreal.MaterialProperty.MP_METALLIC)
     lib.connect_material_property(multiply(mat, samplers["MR"], "G", scalar(mat, "RoughnessScale", 1.0, -600, 400), -350, 400), "",
                                   unreal.MaterialProperty.MP_ROUGHNESS)
+
+    # Meshy has no emissive map: red, saturated texels (ember cracks, sigils, a glowing pit) glow instead.
+    glow = lib.create_material_expression(mat, unreal.MaterialExpressionCustom, -350, -650)
+    glow.set_editor_property("description", "RedGlow")
+    glow.set_editor_property("code", "float m = saturate((C.r - max(C.g, C.b)) * Sharpness - 0.1);\nreturn C * m * Strength;")
+    glow.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    pins = []
+    for name in ("C", "Strength", "Sharpness"):
+        pin = unreal.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    glow.set_editor_property("inputs", pins)
+    lib.connect_material_expressions(samplers["D"], "RGB", glow, "C")
+    lib.connect_material_expressions(scalar(mat, "EmissiveStrength", 0.0, -600, -650), "", glow, "Strength")
+    lib.connect_material_expressions(scalar(mat, "EmissiveSharpness", 4.0, -600, -550), "", glow, "Sharpness")
+    lib.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     lib.recompile_material(mat)
     eal.save_loaded_asset(mat)
     return mat
@@ -147,11 +175,35 @@ else:
 lib.set_material_instance_parent(mi, master)
 for suffix, (_, _, param, _) in MAPS.items():
     lib.set_material_instance_texture_parameter_value(mi, param, textures[suffix])
+if args.emissive is not None:
+    lib.set_material_instance_scalar_parameter_value(mi, "EmissiveStrength", args.emissive)
 eal.save_loaded_asset(mi)
 
 mesh.set_material(0, mi)
-eal.save_loaded_asset(mesh)
-
 box = mesh.get_bounding_box()
+tools = unreal.GrimVaultEditorTools
+body = mesh.get_editor_property("body_setup")
+# Struct import text only sets the fields it names, so every shape array is written (empty ones too),
+# or a shape from an earlier build survives.
+elems = {k: "()" for k in ("SphereElems", "BoxElems", "SphylElems", "ConvexElems", "TaperedCapsuleElems", "LevelSetElems")}
+if args.collision == "capsule":
+    centre = (box.min + box.max) * 0.5
+    size = box.max - box.min
+    radius = args.collision_radius or max(size.x, size.y) * 0.5
+    length = max(size.z - 2 * radius, 0.0)  # cylinder part between the hemispheres
+    elems["SphylElems"] = (f"((Center=(X={centre.x:.2f},Y={centre.y:.2f},Z={centre.z:.2f}),"
+                           f"Radius={radius:.2f},Length={length:.2f}))")
+elif args.collision == "box":
+    top = max(box.max.z, 100.0)
+    centre = (box.min + box.max) * 0.5
+    size = box.max - box.min
+    elems["BoxElems"] = (f"((Center=(X={centre.x:.2f},Y={centre.y:.2f},Z={(box.min.z + top) / 2:.2f}),"
+                         f"X={size.x:.2f},Y={size.y:.2f},Z={top - box.min.z:.2f}))")
+agg = "(" + ",".join(f"{k}={v}" for k, v in elems.items()) + ")"
+if not tools.set_property_text(body, "AggGeom", agg):
+    raise RuntimeError("could not set the collision")
+tools.notify_changed(body)
+tools.notify_changed(mesh)
+eal.save_loaded_asset(mesh)
 tris = [mesh.get_num_triangles(i) for i in range(mesh.get_num_lods())]
-unreal.log_warning(f"TORCH_BUILD_OK {BASE}/SM_{NAME} lod_tris={tris} min={box.min} max={box.max}")
+unreal.log_warning(f"PROP_BUILD_OK {BASE}/SM_{NAME} lod_tris={tris} collision={tools.get_property_text(body, 'AggGeom')[:160]} min={box.min} max={box.max}")

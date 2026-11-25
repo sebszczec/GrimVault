@@ -22,7 +22,7 @@ class UStaticMeshComponent;
  * the wall, at the floor the torch lights.
  *
  * SM_Cathedral_Torch has its pivot at the flame base and its wall plate FlameOut - 20 uu behind it, so
- * the Bracket sits at the anchor with no offset. It is built by ue_build_torch.py.
+ * the Bracket sits at the anchor with no offset. It is built by ue_build_prop.py --prop Torch.
  *
  * The flame and the thin smoke above it are Niagara particle systems (NS_TorchFire, NS_TorchSmoke), over
  * a soft M_TorchGlow halo whose brightness follows the light's flicker. The systems and materials are

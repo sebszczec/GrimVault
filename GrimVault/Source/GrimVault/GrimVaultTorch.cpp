@@ -31,7 +31,7 @@ namespace
 		T* Asset = Path.LoadSynchronous();
 		if (!Asset)
 		{
-			UE_LOG(LogGrimVaultTorch, Warning, TEXT("Asset not found: %s (run ue_build_fire.py / ue_build_torch.py)"), *Path.ToString());
+			UE_LOG(LogGrimVaultTorch, Warning, TEXT("Asset not found: %s (run ue_build_fire.py / ue_build_prop.py)"), *Path.ToString());
 		}
 		return Asset;
 	}

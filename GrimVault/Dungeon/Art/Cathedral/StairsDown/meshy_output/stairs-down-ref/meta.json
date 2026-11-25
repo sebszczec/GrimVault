@@ -1,0 +1,25 @@
+{
+  "resource": "text-to-image",
+  "task": {
+    "id": "01a20f21-6b4a-7066-8ead-500c8a2c5617",
+    "type": "text-to-image",
+    "status": "SUCCEEDED",
+    "progress": 100,
+    "preceding_tasks": 0,
+    "created_at": 1795550178383,
+    "started_at": 1795550178400,
+    "finished_at": 1795550206708,
+    "expires_at": 1795809406708,
+    "image_urls": [
+      "https://assets.meshy.ai/30a4ad97-b7f3-4182-9937-df3e0a03917f/uploads/image_01a20f21-6b4a-7066-8ead-500c8a2c5617_0.png?Expires=1795809406&Signature=eojKtKKUYZ0yM~Nfe5hPHTdkih3A3SnEfJJKor5VW8tqTQsxR~El39M0HJA~xbZk574I~iqqURom9sC~Yh38LfSTIjLrbsdHQyg64LHM8D7DoRCbjT26AjxdH0ryU6jB8PeKTrtbB4aiFZQXzDu0lO0xs0cZvpyGKQq7hepnPNM1ZW8fa9D6EvKCr-0NFGal2gGolE77yGvi1EYCMiFBAj0TIGnQpSynqjCGMCJiGRx5mHCSbm3mF7Uh15GWIMC2b46isK-iNzH453-Bn5oEyAf8vzJB3peIStYRthb3WxXrGMuUEaPa3vkO8E9hwZg-1ri~BJeDH4ylc98LmPzscg__&Key-Pair-Id=K1VGYTHIYLM9UM"
+    ],
+    "consumed_credits": 9,
+    "ai_model": "gpt-image-2-5-flare",
+    "prompt": "Single game prop: a square slab of dark cathedral floor stone (Grave Stone #16141A, Cathedral Granite #2B2830) with a large round pit opening in its centre, taking most of the slab. Inside the pit a worn stone spiral staircase winds down along the pit wall into the depths. The pit bottom glows hot ember red-orange (Hellfire Ember #C0300A, a small Sulphur Core #FF6A1A hotspot), lighting the steps from below. The rim of the pit is scorched and cracked, carved with invented unreadable demonic sigils glowing faint red, a few rusted black iron chains hang from iron rings on the rim down into the pit. Dark gothic fantasy, desecrated underground cathedral, the ominous focal point of the level, muted palette apart from the red glow. Chunky readable shapes, low-poly friendly, no thin wires. Whole object visible, isometric three-quarter view from above at about 50 degrees so the inside of the pit and the stairs are clearly visible, centered, isolated on plain flat mid grey background, soft even studio light. Negative: bright colors, cartoon, clean, modern, text, letters, watermark, background scene, walls, people, flames above the rim."
+  },
+  "saved_files": [
+    "C:\\Users\\sebsz\\source\\repos\\Grimvault\\GrimVault\\Dungeon\\Art\\Cathedral\\StairsDown\\meshy_output\\stairs-down-ref\\image_0.png"
+  ],
+  "skipped": [],
+  "downloaded_at": "2026-11-24T19:56:52.275Z"
+}

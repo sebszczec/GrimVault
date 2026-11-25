@@ -105,7 +105,8 @@ Masters:
 - Both build the pixel normal in **world space** (`tangent_space_normal` off), because cube
   tangents don't match world mapping. Both have `RoughnessScale` and a `Color` tint (white = no tint).
 - **Floor:** world XY UVs (`TextureWorldSize` 600 = 3×3 tiles) plus parallax occlusion from the
-  height map (`HeightRatio` 0.04, `MinSteps`/`MaxSteps`).
+  height map (`HeightRatio` 0.04, `MinSteps`/`MaxSteps`). Blend mode Masked: the opacity mask cuts the
+  stairs-down hole (`/Game/Dungeon/MPC_Dungeon`, `PitHole`; see Prop models). The script creates the MPC if missing.
 - **Wall:** a face texture on the sides (`FaceWorldSize` 400, world XZ or YZ by face direction,
   courses continuous across pieces) and a top texture on the caps (`TopWorldSize` 300). No parallax.
   `FaceTint` (0.95, 1.00, 1.12) and `TopTint` (0.06, 0.065, 0.09) keep faces pale and cool and tops
@@ -172,27 +173,44 @@ live in `/Game/Dungeon/FX`; build them with (same commandlet as above, GrimVault
   `GameplayStatics.get_all_actors_of_class` (the editor actor list skips the loader's transient actors),
   set the viewport with `UnrealEditorSubsystem.set_level_viewport_camera_info` (pitch -55, yaw 45,
   1600 uu back, like the game camera; pitch -12, 260 uu back for a close-up of the flame), wait ~80 s
-  for shaders, then `AutomationLibrary.take_high_res_screenshot`. Particles run in the editor viewport.
+  for shaders, then `AutomationLibrary.take_high_res_screenshot`. It captures on a later frame, so wait a few
+  ticks before moving the camera for the next shot, or the image shows the next view. Particles run in the editor viewport.
   From Git Bash, prefix with `MSYS_NO_PATHCONV=1` so `/Game/Maps/Dungeon` is not rewritten.
 
-## Torch model
+## Prop models (torch, stairs up)
 
-The sconce (`Bracket` on `AGrimVaultTorch`) is `/Game/Dungeon/<Theme>/Torch/SM_<Theme>_Torch` with
-`MI_<Theme>_Torch`. Sources live in `Dungeon/Art/<Theme>/Torch/`: the Meshy job (`meshy_output/`, reference
-image and raw GLB with its `meta.json` task trail), then `SM_<Theme>_Torch.fbx` and `T_<Theme>_Torch_{D,N,MR}.png`
-made from the GLB with Blender (global `blender` skill). Rules for the FBX:
-- Pivot at the flame base (centre of the basket), +X away from the wall, Z up, metres.
-- The wall plate's back is `FlameOut - 20` = 25 uu behind the pivot (wall half-thickness is 20), so the
-  mesh needs no offset. Cathedral's model is 67 uu tall; its basket prongs end ~5 uu above the pivot.
-- LOD group LOD0/1/2 (3041/1519/759 tris), lightmap UVs in channel 1, no collision (the component has none).
-- `MR` is glTF metallic-roughness (G roughness, B metallic); the normal map is OpenGL, so the import
-  flips green.
+Props are Meshy models: a reference image (text-to-image, approved by the user) → image-to-3d with smart
+topology (`meshy-t2`, PBR 2K) → Blender (global `blender` skill) → `ue_build_prop.py`. Each lives in
+`Dungeon/Art/<Theme>/<Prop>/`: the Meshy job in `meshy_output/` (reference image, raw GLB and its `meta.json`
+task trail), then `SM_<Theme>_<Prop>.fbx` and `T_<Theme>_<Prop>_{D,N,MR}.png`. In Unreal they are
+`/Game/Dungeon/<Theme>/<Prop>/SM_<Theme>_<Prop>` with `MI_<Theme>_<Prop>`.
+
+FBX rules (the Blender step bakes these in; measure the GLB first, Meshy normalizes it to 1 m tall):
+- Z up, metres, LOD group `SM_..._LOD0/1/2` (each half the previous), lightmap UVs in channel 1.
+- `MR` is glTF metallic-roughness (G roughness, B metallic); the normal map is OpenGL, so the import flips green.
+- No `UCX_` meshes: they are not matched inside a LOD-group FBX. Use `--collision capsule|box` instead.
+- Meshy sometimes bakes the reference image's perspective into the mesh (StairsDown: slab tilted 22° against a
+  vertical shaft, outline a parallelogram). Rotating cannot fix that; shear instead (z by x/y, then y by x),
+  scale X and Y separately, and check from above against a bright background for gaps. Its Blender step also
+  lifts the sagging slab outside the rim to 5 mm over the floor.
+- A prop wider than its cell sits on the neighbours' floor tiles. Where it must go *below* the floor (the pit's
+  shaft), the floor master masks out a circle: `MPC_Dungeon.PitHole` = (x, y, radius), written by `AGrimVaultPit`
+  (`HoleRadius` 135). Radius 0 means no hole.
+- `--emissive N` makes saturated red texels glow (EmissiveStrength on the instance); Meshy has no emissive map.
+
+| Prop | Pivot and facing | Size | Used by |
+|---|---|---|---|
+| `Torch` | flame base (basket centre); +X away from the wall; the plate's back 25 uu behind (`FlameOut` 45 − wall half-thickness 20) | 67 uu tall, 3041/1519/759 tris, no collision | `AGrimVaultTorch::Bracket` at the flame anchor; `FireLift` (14 uu) raises the fire over the basket, since flame sprites spawn centred |
+| `StairsUp` | base centre on the floor; straight flight climbing towards -X, bottom step towards +X (Meshy built it climbing +X, so the Blender step turns it 180°). The actor turns the mesh by `MeshYaw` (-90: bottom step a quarter turn counter-clockwise from the actor's X) | base 520×520 uu (2.6 cells), 387 uu tall, 8043/4020/2010 tris, `--collision box`; the pathfinder blocks every cell whose centre is under the bounds, and the start cell is the first one along the bottom step's direction whose centre is `FootClearance` (50 uu) past them | `AGrimVaultStairs` (mapping `"stairs_up": {"as": "floor", "actor": ...}`) |
+| `StairsDown` | slab top on the floor (z 0), centred; the shaft goes 245 uu down | slab 300 uu, lying 5 mm over the neighbouring floor; shaft mouth r≈134; 7936/3968/1984 tris, `--collision box` (300×300, up to 100 uu), `--emissive 6` | mapping mesh entry plus `AGrimVaultPit` (pulsing red lights, floor hole) |
 
 Import (editor closed, same commandlet as above):
 ```
-... -script=.../scripts/ue_build_torch.py --theme <Theme> [--rebuild]
+... -script=.../scripts/ue_build_prop.py --theme <Theme> --prop <Prop> [--collision capsule] [--collision-radius R] [--rebuild]
 ```
-It prints `TORCH_BUILD_OK ... lod_tris=[...]` with the bounds in uu. The master has `Color`,
+It prints `PROP_BUILD_OK ... lod_tris=[...] collision=...` with the bounds in uu. It always rewrites the
+collision (none unless `--collision`; every shape array is written, so an old shape cannot survive), through `unreal.GrimVaultEditorTools`, because
+`EditorStaticMeshLibrary` collision calls do nothing in the commandlet. The master has `Color`,
 `MetallicScale` and `RoughnessScale`; tune them on the instance (kept on re-import).
 
 ## Known problems

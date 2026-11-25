@@ -40,6 +40,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
 	float CellSize = 200.0f;
 
+	/** How far past the up stairs' footprint the start cell's centre must be (about a player radius). */
+	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
+	float FootClearance = 50.0f;
+
 private:
 	void SpawnLighting();
 	/** Sets the sun and sky light (spawned or placed in the map) to the dark dungeon values. */
