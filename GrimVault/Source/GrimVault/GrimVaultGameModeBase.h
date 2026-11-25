@@ -44,12 +44,27 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
 	float FootClearance = 50.0f;
 
+	/** How far (uu) from the start the player_start floor decal may move to find a spot that walls and stairs do not cover. */
+	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
+	float StartDecalSearch = 700.0f;
+
+	/** Point of the decal picture (0..1, top left = 0, 0) the start should be closest to: just below the writing. */
+	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
+	FVector2D StartDecalAnchor = FVector2D(0.5, 0.75);
+
 private:
 	void SpawnLighting();
 	/** Sets the sun and sky light (spawned or placed in the map) to the dark dungeon values. */
 	void ApplyLighting();
 	/** Where the pawn should stand: the player_start cell, or the grid centre if there is none. */
 	FVector GetStartLocation() const;
+	/**
+	 * Moves the dungeon's player_start decal near the start, to the spot where most of it is seen: on walkable floor,
+	 * outside stairs, not hidden by the hero standing at the start, and with nothing (walls, stairs, doors) between it
+	 * and the play camera. Among equally visible
+	 * spots, the one whose StartDecalAnchor is closest to the start wins.
+	 */
+	void PlaceStartDecal(const FVector& StartLocation) const;
 
 	UPROPERTY()
 	TObjectPtr<ADungeonLevelActor> Dungeon;

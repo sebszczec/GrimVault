@@ -38,7 +38,7 @@ and fail with `Cannot find module`. If you must use Bash, call `node_modules/.bi
 - `apps/desktop` — Tauri 2 wrapper around the editor (`src-tauri/`).
 - `unreal/` — Unreal integration for UE 5.8: C++ plugin `DungeonLoader/`, Python importer `python/`,
   shared `mapping.example.json`. A mapping value is an asset path, `{mesh, scale?, offset?, material?, color?, thin?, actor?}`, or
-  `{as, actor?}` (built as another entry, e.g. a torch as a wall)
+  `{as, actor?}` (built as another entry, e.g. a torch as a wall), or `{decal}` (a floor decal under a marker)
   (see `unreal/README.md`); keep `load_mapping` in Python and the parser in `DungeonLevelActor.cpp` in step.
   The plugin is built by the sibling `GrimVault` project, which loads it through `AdditionalPluginDirectories`;
   the `unreal` Python calls are not run here. The Python planning logic has unit tests

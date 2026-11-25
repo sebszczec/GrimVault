@@ -27,6 +27,9 @@ class GRIMVAULT_API AGrimVaultCharacter : public ACharacter
 public:
 	AGrimVaultCharacter();
 
+	/** The play camera's fixed world rotation (isometric: 55 degrees down, yaw 45). */
+	static FRotator GetPlayCameraRotation();
+
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void NotifyControllerChanged() override;
 

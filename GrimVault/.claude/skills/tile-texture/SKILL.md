@@ -204,6 +204,27 @@ python -I .claude/skills/tile-texture/scripts/make_decal.py --colour "<sheet>" -
   Decal UVs run U along the decal's local Z and V along local Y, so the loader points X into the wall, Z to the
   viewer's right and Y down; flip that and the drips run up. `LogDungeonLoader` reports `Placed N "wall" decals`.
 
+## Floor decal at the start (blood "RUN!!")
+
+One big single-frame decal on the floor under `player_start`. Sources in `Dungeon/Art/Cathedral/FloorBlood/`: five Nano Banana
+images on white, each with an `<n>h` height map (1 "RUN!!", 2 hand sheet, 3 pool, 4 3×3 splatters, 5 drag trail).
+`compose_floor_blood.py` cuts and lays them out (the `LAYOUT` table: crop, centre, width, rotation in a 2048 canvas; the
+image top faces away from the camera) into `floor_blood_composite.png` + `_h`, then:
+```
+python -I .claude/skills/tile-texture/scripts/compose_floor_blood.py --src Dungeon/Art/Cathedral/FloorBlood --out Dungeon/Art/Cathedral/FloorBlood
+python -I .claude/skills/tile-texture/scripts/make_decal.py --colour Dungeon/Art/Cathedral/FloorBlood/floor_blood_composite.png \
+  --height Dungeon/Art/Cathedral/FloorBlood/floor_blood_composite_h.png --name T_Cathedral_FloorBlood --frames 1 --thicken 2 --preview <scratchpad>
+... -script=.../scripts/ue_build_decal.py --theme Cathedral --name FloorBlood --frames 1 --tint 0.75,0.45,0.45
+```
+- Mapping: `"player_start": { "decal": { "material": ".../MI_Cathedral_FloorBlood...", "size": [450, 450], "yaw": 45 } }`
+  (yaw 45 = picture top away from the game camera, so the text reads upright). The loader projects it from a 20 uu thick box.
+- The marker sits on the up stairs, so on Play (and R) `AGrimVaultGameModeBase::PlaceStartDecal` moves the decal: within
+  `StartDecalSearch` (700 uu) of the spawn it picks the spot where most of 7×7 sample points are on walkable floor, outside
+  stairs footprints, not behind the hero, and have a clear line trace (Visibility) towards the camera, i.e. no wall,
+  stairs or door covers them; ties go to the spot whose `StartDecalAnchor` (picture 0.5, 0.75) is nearest the spawn. The
+  log line `Start decal: N of 49 sample points visible` reports it. In the editor (no Play) the decal shows under the stairs.
+- The hero's `Body` does not receive decals. Under torchlight the fresh red turns pink; the instance `Color` darkens it.
+
 ## Prop models (torch, stairs up and down)
 
 Props are Meshy models: a reference image (text-to-image, approved by the user) → image-to-3d with smart

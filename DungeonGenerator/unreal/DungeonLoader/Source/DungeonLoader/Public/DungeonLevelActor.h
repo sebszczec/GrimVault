@@ -4,6 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "DungeonLevelActor.generated.h"
 
+class UDecalComponent;
 class UInstancedStaticMeshComponent;
 class UStaticMesh;
 
@@ -29,6 +30,11 @@ class UStaticMesh;
  *   "decals": { "material": "/Game/.../MI_Cathedral_WallSymbols.MI_Cathedral_WallSymbols", "frames": 9,
  *               "chance": 0.1, "size": [90, 140], "height": [100, 150], "spacing": 4, "clear": 2, "seed": 1 }
  * See FWallDecals for the fields. The choice is random but fixed for a level and seed.
+ * A marker entry (player_start included) may add "decal": one deferred decal (single-frame material)
+ * projected on the floor, centred on the marker's cell, e.g. writing on the floor at the start:
+ *   "player_start": { "decal": { "material": "/Game/.../MI_Cathedral_FloorBlood.MI_Cathedral_FloorBlood",
+ *                                "size": [900, 900], "yaw": 45 } }
+ * See FFloorDecal for the fields. An entry with "decal" needs no "mesh".
  * Names missing from the mapping are skipped. The same mapping file is used by
  * the Python importer in unreal/python.
  */
@@ -62,6 +68,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	bool HasPlayerStart() const { return bHasPlayerStart; }
+
+	/** The player_start "decal" from the last Rebuild, or null. The game may move it, e.g. to where it really spawns the player. */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	UDecalComponent* GetPlayerStartDecal() const { return PlayerStartDecal; }
 
 	/** Goes up by one on every Rebuild, so viewers of the grid (e.g. a minimap) can tell it changed. */
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
@@ -122,6 +132,16 @@ private:
 		int32 Seed = 1;
 	};
 
+	/** "decal" mapping option of a marker: one decal on the floor under it. */
+	struct FFloorDecal
+	{
+		FString MaterialPath;
+		/** Width and height (uu) of the picture on the floor. */
+		FVector2D Size = FVector2D(400.0, 400.0);
+		/** World yaw (degrees) the top of the picture faces; the game camera looks along yaw 45. */
+		double Yaw = 45.0;
+	};
+
 	/** One mapping value: the mesh and how to place it relative to its cell point. */
 	struct FMeshEntry
 	{
@@ -132,6 +152,7 @@ private:
 		TOptional<FLinearColor> Color;
 		TOptional<FThinWall> Thin;
 		TOptional<FWallDecals> Decals;
+		TOptional<FFloorDecal> Decal;
 		/** Class path of an actor spawned on each tile. Empty for none. */
 		FString ActorClass;
 		/** "as": mapping name the tile is built as. Empty for none. */
@@ -164,6 +185,8 @@ private:
 	 * Features are the tiles with "as" (cell index), kept clear by "clear".
 	 */
 	void AddWallDecals(const TMap<FString, FMeshEntry>& Mapping, const TArray<TPair<int32, const FMeshEntry*>>& Features);
+	/** The entry's "decal" on the floor, centred at Location (actor space). Null when the material is missing. */
+	UDecalComponent* AddFloorDecal(const FString& Name, const FFloorDecal& Decal, const FVector& Location);
 
 	/** Tile names from the last Rebuild, row-major, with "as" applied. */
 	TArray<FName> Tiles;
@@ -177,6 +200,9 @@ private:
 
 	UPROPERTY(Transient)
 	TMap<FString, TObjectPtr<UClass>> LoadedActorClasses;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UDecalComponent> PlayerStartDecal;
 
 	FVector PlayerStartLocation = FVector::ZeroVector;
 	bool bHasPlayerStart = false;

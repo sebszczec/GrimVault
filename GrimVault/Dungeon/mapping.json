@@ -11,5 +11,6 @@
   "chest": { "mesh": "/Engine/BasicShapes/Cube.Cube", "scale": [0.8, 0.5, 0.5], "offset": [0, 0, 25], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.9, 0.65, 0.1] },
   "shrine": { "mesh": "/Engine/BasicShapes/Cylinder.Cylinder", "scale": [0.6, 0.6, 1.6], "offset": [0, 0, 80], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.1, 0.7, 0.8] },
   "barrel": { "mesh": "/Engine/BasicShapes/Cylinder.Cylinder", "scale": [0.5, 0.5, 0.8], "offset": [0, 0, 40], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.35, 0.18, 0.06] },
+  "player_start": { "decal": { "material": "/Game/Dungeon/Cathedral/FloorBlood/MI_Cathedral_FloorBlood.MI_Cathedral_FloorBlood", "size": [450, 450], "yaw": 45 } },
   "boss": { "mesh": "/Engine/BasicShapes/Sphere.Sphere", "scale": [1.6, 1.6, 1.6], "offset": [0, 0, 80], "material": "/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial", "color": [0.5, 0.05, 0.6] }
 }

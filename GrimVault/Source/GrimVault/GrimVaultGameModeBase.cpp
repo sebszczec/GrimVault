@@ -3,6 +3,7 @@
 
 #include "GrimVaultGameModeBase.h"
 
+#include "Components/DecalComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -85,6 +86,7 @@ void AGrimVaultGameModeBase::InitGame(const FString& MapName, const FString& Opt
 	Dungeon->Rebuild();
 
 	Start = GetWorld()->SpawnActor<APlayerStart>(GetStartLocation(), FRotator::ZeroRotator, Params);
+	PlaceStartDecal(Start->GetActorLocation());
 }
 
 AActor* AGrimVaultGameModeBase::ChoosePlayerStart_Implementation(AController* Player)
@@ -100,6 +102,7 @@ void AGrimVaultGameModeBase::RebuildDungeon(APawn* Player)
 	}
 	Dungeon->Rebuild();
 	const FVector Location = GetStartLocation();
+	PlaceStartDecal(Location);
 	if (Start)
 	{
 		Start->SetActorLocation(Location);
@@ -134,6 +137,105 @@ FVector AGrimVaultGameModeBase::GetStartLocation() const
 	const FIntPoint Grid = Dungeon ? Dungeon->GetGridSize() : FIntPoint::ZeroValue;
 	const float Cell = Dungeon ? Dungeon->CellSize : CellSize;
 	return FVector(Grid.X * Cell * 0.5f, Grid.Y * Cell * 0.5f, 2000.0f);
+}
+
+void AGrimVaultGameModeBase::PlaceStartDecal(const FVector& StartLocation) const
+{
+	if (!Dungeon)
+	{
+		return;
+	}
+	UDecalComponent* Decal = Dungeon->GetPlayerStartDecal();
+	if (!Decal)
+	{
+		return;
+	}
+	// Decal axes on the floor: Z is the picture's right, Y its down (see ADungeonLevelActor::AddFloorDecal).
+	const FVector Right = Decal->GetUpVector();
+	const FVector Down = Decal->GetRightVector();
+	const FVector2D Half(Decal->DecalSize.Z, Decal->DecalSize.Y);
+	const float FloorZ = Decal->GetComponentLocation().Z;
+
+	TArray<FBox> Stairs;
+	for (TActorIterator<AGrimVaultStairs> It(GetWorld()); It; ++It)
+	{
+		Stairs.Add(It->GetFootprint());
+	}
+	const FVector ToCamera = -AGrimVaultCharacter::GetPlayCameraRotation().Vector();
+	// The hero (about 60 uu wide, 200 uu tall) hides the floor under it and a strip behind it as the camera sees it.
+	const FVector2D Behind = -FVector2D(ToCamera).GetSafeNormal() * (200.0 * FVector2D(ToCamera).Size() / ToCamera.Z);
+	const FVector2D Hero(StartLocation);
+	auto UnderHero = [&](const FVector& Floor)
+	{
+		const FVector2D P = FVector2D(Floor) - Hero;
+		const double T = FMath::Clamp(FVector2D::DotProduct(P, Behind) / Behind.SizeSquared(), 0.0, 1.0);
+		return (P - Behind * T).Size() < 60.0;
+	};
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(StartDecal), false);
+	for (TActorIterator<APawn> It(GetWorld()); It; ++It)
+	{
+		Query.AddIgnoredActor(*It);
+	}
+
+	// Candidates and sample points share one lattice along the decal's axes, so each floor point is tested once.
+	constexpr float Step = 25.0f;
+	constexpr int32 Samples = 7;
+	const int32 Reach = FMath::CeilToInt(StartDecalSearch / Step);
+	const FIntPoint SampleHalf(FMath::FloorToInt(Half.X * 0.9f / Step), FMath::FloorToInt(Half.Y * 0.9f / Step));
+	const FVector Origin(StartLocation.X, StartLocation.Y, FloorZ);
+	TMap<FIntPoint, bool> Seen;
+	auto IsSeen = [&](FIntPoint Point)
+	{
+		if (const bool* Known = Seen.Find(Point))
+		{
+			return *Known;
+		}
+		const FVector Floor = Origin + Right * (Point.X * Step) + Down * (Point.Y * Step);
+		bool bSeen = Dungeon->IsWalkable(Dungeon->WorldToCell(Floor)) && !UnderHero(Floor) &&
+			!Stairs.ContainsByPredicate([&Floor](const FBox& Box) { return Box.ExpandBy(10.0).IsInsideXY(Floor); });
+		if (bSeen)
+		{
+			FHitResult Hit;
+			const FVector From = Floor + FVector(0.0, 0.0, 2.0);
+			bSeen = !GetWorld()->LineTraceSingleByChannel(Hit, From, From + ToCamera * 3000.0, ECC_Visibility, Query);
+		}
+		Seen.Add(Point, bSeen);
+		return bSeen;
+	};
+
+	const FVector2D Anchor((StartDecalAnchor.X - 0.5) * 2.0 * Half.X, (StartDecalAnchor.Y - 0.5) * 2.0 * Half.Y);
+	FIntPoint Best(0, 0);
+	int32 BestSeen = -1;
+	double BestDistance = 0.0;
+	for (int32 B = -Reach; B <= Reach; ++B)
+	{
+		for (int32 A = -Reach; A <= Reach; ++A)
+		{
+			const double Distance = FVector2D(A * Step + Anchor.X, B * Step + Anchor.Y).Size();
+			if (Distance > StartDecalSearch)
+			{
+				continue;
+			}
+			int32 Count = 0;
+			for (int32 J = 0; J < Samples; ++J)
+			{
+				for (int32 I = 0; I < Samples; ++I)
+				{
+					const FIntPoint Offset(FMath::RoundToInt((I * 2.0 / (Samples - 1) - 1.0) * SampleHalf.X),
+						FMath::RoundToInt((J * 2.0 / (Samples - 1) - 1.0) * SampleHalf.Y));
+					Count += IsSeen(FIntPoint(A, B) + Offset) ? 1 : 0;
+				}
+			}
+			if (Count > BestSeen || (Count == BestSeen && Distance < BestDistance))
+			{
+				Best = FIntPoint(A, B);
+				BestSeen = Count;
+				BestDistance = Distance;
+			}
+		}
+	}
+	Decal->SetWorldLocation(Origin + Right * (Best.X * Step) + Down * (Best.Y * Step));
+	UE_LOG(LogTemp, Log, TEXT("Start decal: %d of %d sample points visible, anchor %.0f uu from the start"), BestSeen, Samples * Samples, BestDistance);
 }
 
 void AGrimVaultGameModeBase::SpawnLighting()

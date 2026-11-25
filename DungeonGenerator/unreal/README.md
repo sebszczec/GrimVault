@@ -29,13 +29,14 @@ basic shapes:
 | `color` | linear RGB set as the `Color` parameter of the material (as on `/Engine/BasicShapes/BasicShapeMaterial`). C++ loader only |
 | `actor` | class path of an actor also spawned on each tile, e.g. `/Script/GrimVault.GrimVaultDoor`. It stands at the cell centre, turned so its X axis runs along the two blocked neighbours (yaw 0 when the cells left and right are not walkable, else 90). With `as`, its X axis points at the walkable neighbour instead (wall-mounted). Spawned actors are transient and replaced on every rebuild. C++ loader only, tiles only |
 | `decals` | thin walls only: decals on straight wall faces next to walkable cells, `{material, frames?, chance?, size?, height?, spacing?, clear?, seed?}`. `material` is a deferred-decal material whose sheet is a grid of `frames` pictures, chosen through its `Frame`, `Mirror` and `Opacity` scalar parameters. `chance` (0.1) is per eligible face; `size` ([90, 140]) and `height` ([100, 150], decal centre above the floor) are uu ranges; decals keep `spacing` (4) cells apart and `clear` (2) cells from tiles with `as`. Placement is fixed for a level and `seed`. See `DungeonLevelActor.h`. C++ loader only |
+| `decal` | markers only (`player_start` included): one deferred decal on the floor centred on the marker's cell, `{material, size?, yaw?}`. `material` is a single-frame decal material (e.g. from GrimVault's `ue_build_decal.py --frames 1`); `size` ([400, 400]) is the picture's width and height in uu; `yaw` (45) is the world direction the top of the picture faces (45 = away from GrimVault's camera, so writing reads upright). An entry with only `decal` needs no `mesh`. C++ loader only |
 | `as` | another mapping name; replaces `mesh`. The tile is built exactly as that entry (thin wall arms join it to its neighbours) and only adds its own `actor`, e.g. `"torch": { "as": "wall", "actor": "/Script/GrimVault.GrimVaultTorch" }`. The target must not use `as` itself |
 
 GrimVault's `Dungeon/mapping.json` is a working example.
 
 Tile names: `floor`, `wall`, `door`, `stairs_up`, `stairs_down`, `water`, `torch`.
 Marker names: `monster_pack`, `chest`, `shrine`, `barrel`, `boss`. `player_start` is
-handled by the loader and needs no mesh.
+handled by the loader and needs no mesh (it may have a `decal`).
 
 ## C++ loader (`DungeonLoader/`)
 

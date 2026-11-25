@@ -34,6 +34,11 @@ namespace
 	const FRotator OverviewRotation(-85.0f, 45.0f, 0.0f);
 }
 
+FRotator AGrimVaultCharacter::GetPlayCameraRotation()
+{
+	return CameraRotation;
+}
+
 AGrimVaultCharacter::AGrimVaultCharacter()
 {
 	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
@@ -60,6 +65,8 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	Body->SetStaticMesh(CylinderMesh.Object);
 	Body->SetRelativeScale3D(FVector(0.84f, 0.84f, 1.92f));
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	// Floor decals (the blood at the start) would paint the feet.
+	Body->SetReceivesDecals(false);
 
 	Nose = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Nose"));
 	Nose->SetupAttachment(GetCapsuleComponent());

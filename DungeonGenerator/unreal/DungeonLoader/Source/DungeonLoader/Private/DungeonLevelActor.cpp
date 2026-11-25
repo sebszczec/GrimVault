@@ -117,7 +117,7 @@ void ADungeonLevelActor::Rebuild()
 		return;
 	}
 
-	// Name -> mesh entry. A value is an asset path string, or an object with "mesh" (or "as") and optional extras.
+	// Name -> mesh entry. A value is an asset path string, or an object with "mesh" (or "as", or "decal") and optional extras.
 	TMap<FString, FMeshEntry> Mapping;
 	for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : MappingJson->Values)
 	{
@@ -127,6 +127,30 @@ void ADungeonLevelActor::Rebuild()
 		}
 		FMeshEntry Entry;
 		const TSharedPtr<FJsonObject>* Object = nullptr;
+		const TSharedPtr<FJsonObject>* DecalObject = nullptr;
+		if (Pair.Value->TryGetObject(Object) && (*Object)->TryGetObjectField(TEXT("decal"), DecalObject))
+		{
+			FFloorDecal Decal;
+			if ((*DecalObject)->TryGetStringField(TEXT("material"), Decal.MaterialPath))
+			{
+				// [width, height]; not TryGetRange, which sorts the pair.
+				const TArray<TSharedPtr<FJsonValue>>* SizeValues = nullptr;
+				double SizeX = 0.0;
+				double SizeY = 0.0;
+				if ((*DecalObject)->TryGetArrayField(TEXT("size"), SizeValues) && SizeValues->Num() == 2 &&
+					(*SizeValues)[0].IsValid() && (*SizeValues)[0]->TryGetNumber(SizeX) &&
+					(*SizeValues)[1].IsValid() && (*SizeValues)[1]->TryGetNumber(SizeY))
+				{
+					Decal.Size = FVector2D(SizeX, SizeY);
+				}
+				(*DecalObject)->TryGetNumberField(TEXT("yaw"), Decal.Yaw);
+				Entry.Decal = Decal;
+			}
+			else
+			{
+				UE_LOG(LogDungeonLoader, Warning, TEXT("Mapping \"%s\" decal needs a \"material\"; ignoring it"), *Pair.Key);
+			}
+		}
 		if (Pair.Value->TryGetString(Entry.MeshPath))
 		{
 			Mapping.Add(Pair.Key, Entry);
@@ -191,9 +215,14 @@ void ADungeonLevelActor::Rebuild()
 			}
 			Mapping.Add(Pair.Key, Entry);
 		}
+		else if (Entry.Decal.IsSet())
+		{
+			// A marker drawn only as a floor decal.
+			Mapping.Add(Pair.Key, Entry);
+		}
 		else
 		{
-			UE_LOG(LogDungeonLoader, Warning, TEXT("Mapping \"%s\" is neither an asset path nor an object with \"mesh\" or \"as\""), *Pair.Key);
+			UE_LOG(LogDungeonLoader, Warning, TEXT("Mapping \"%s\" is neither an asset path nor an object with \"mesh\", \"as\" or \"decal\""), *Pair.Key);
 		}
 	}
 	for (TPair<FString, FMeshEntry>& Pair : Mapping)
@@ -288,13 +317,16 @@ void ADungeonLevelActor::Rebuild()
 			const FVector Location(((*Marker)->GetIntegerField(TEXT("x")) + 0.5) * CellSize,
 				((*Marker)->GetIntegerField(TEXT("y")) + 0.5) * CellSize, 0.0);
 
+			const FMeshEntry* Entry = Mapping.Find(Kind);
+			UDecalComponent* Decal = Entry && Entry->Decal.IsSet() ? AddFloorDecal(Kind, Entry->Decal.GetValue(), Location) : nullptr;
 			if (Kind == TEXT("player_start"))
 			{
+				PlayerStartDecal = Decal;
 				PlayerStartLocation = GetActorTransform().TransformPosition(Location);
 				bHasPlayerStart = true;
 				continue;
 			}
-			if (const FMeshEntry* Entry = Mapping.Find(Kind))
+			if (Entry && !Entry->MeshPath.IsEmpty())
 			{
 				AddInstance(Kind, *Entry, Location);
 			}
@@ -319,6 +351,7 @@ void ADungeonLevelActor::ClearComponents()
 		}
 	}
 	MeshComponents.Empty();
+	PlayerStartDecal = nullptr;
 
 	// Tile actors are transient: after a map reload they are gone, so destroying the attached
 	// transient actors is enough to clear them in every case.
@@ -605,6 +638,33 @@ void ADungeonLevelActor::AddWallDecals(const TMap<FString, FMeshEntry>& Mapping,
 		}
 		UE_LOG(LogDungeonLoader, Log, TEXT("Placed %d \"%s\" decals"), Placed.Num(), *Pair.Key);
 	}
+}
+
+UDecalComponent* ADungeonLevelActor::AddFloorDecal(const FString& Name, const FFloorDecal& Decal, const FVector& Location)
+{
+	UMaterialInterface* Material = LoadObject<UMaterialInterface>(nullptr, *Decal.MaterialPath);
+	if (!Material)
+	{
+		UE_LOG(LogDungeonLoader, Warning, TEXT("Decal material not found: %s"), *Decal.MaterialPath);
+		return nullptr;
+	}
+	// X down into the floor; Z to the right of someone facing Yaw (decal U), so Y points back towards them
+	// (decal V) and the top of the picture faces Yaw.
+	const double Yaw = FMath::DegreesToRadians(Decal.Yaw);
+	const FVector Right(-FMath::Sin(Yaw), FMath::Cos(Yaw), 0.0);
+	const FQuat Rotation = FRotationMatrix::MakeFromXZ(-FVector::ZAxisVector, Right).ToQuat();
+
+	const FName ComponentName = MakeUniqueObjectName(this, UDecalComponent::StaticClass(), FName(*FString::Printf(TEXT("Decal_%s"), *Name)));
+	UDecalComponent* Component = NewObject<UDecalComponent>(this, ComponentName);
+	Component->SetDecalMaterial(Material);
+	// Thin box around the floor surface, so wall bases and whoever stands on it are barely touched.
+	Component->DecalSize = FVector(10.0, Decal.Size.Y * 0.5, Decal.Size.X * 0.5);
+	Component->SetFadeScreenSize(0.0f);
+	Component->SetRelativeTransform(FTransform(Rotation, Location));
+	Component->AttachToComponent(RootComponent, FAttachmentTransformRules::KeepRelativeTransform);
+	Component->RegisterComponent();
+	AddInstanceComponent(Component);
+	return Component;
 }
 
 void ADungeonLevelActor::AddEnclosedFill(const TMap<FString, FMeshEntry>& Mapping)

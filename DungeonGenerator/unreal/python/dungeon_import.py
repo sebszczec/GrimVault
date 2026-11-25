@@ -85,9 +85,12 @@ def load_mapping(data: dict) -> dict[str, MeshEntry]:
     optional "scale", "offset", "color" ([x, y, z] each), "material" (asset path) and
     "thin" ({"thickness", "height", "fill"?, "solid"?}; scale and offset are then not used for that tile).
     An object with "as" (another mapping name) instead of "mesh" builds the tile as that name.
-    "actor" (a class spawned per tile) is used only by the C++ loader and is ignored here."""
+    "actor" (a class spawned per tile) and "decal" (a floor decal under a marker) are used only by
+    the C++ loader and are ignored here; an entry with only a "decal" is left out."""
     mapping: dict[str, MeshEntry] = {}
     for name, value in data.items():
+        if isinstance(value, dict) and "decal" in value and "mesh" not in value and "as" not in value:
+            continue
         if isinstance(value, dict) and "as" in value:
             target = value["as"]
             if not isinstance(target, str):
