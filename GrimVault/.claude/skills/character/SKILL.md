@@ -49,9 +49,9 @@ UnrealEditor-Cmd.exe GrimVault.uproject -run=pythonscript "-script=<abs>/.claude
 
 | File | What it owns |
 |---|---|
-| `GrimVaultWeaponData` | `UPrimaryDataAsset`: `Mesh`, `AttackAnims` (played in turn), `AttackPlayRate`, `Damage` (unused, nothing to hit yet) |
+| `GrimVaultWeaponData` | `UPrimaryDataAsset`: `Mesh`, `AttackAnims` (only index 1 plays for now), `AttackPlayRate`, `Damage` (unused, nothing to hit yet) |
 | `GrimVaultHeroAnimInstance` | Anim graph in C++, with no AnimBP: `FGrimVaultHeroAnimProxy::GetCustomRootNode` → `FAnimNode_Slot` (DefaultSlot) → `FGrimVaultLocomotionNode` (idle/walk/run by ground speed, walk/run share one phase, play rate follows speed, clamped 0.5–2; `WalkSpeed` 140 / `RunSpeed` 420 uu/s are the clips' own speeds) |
-| `GrimVaultCharacter` | `SK_Knight` on `GetMesh()`, `Weapon` static mesh in `weapon_r`, `Weapons` = `DA_Sword_01..03`, keys 1/2/3 equip. `Attack(Target)` turns, stops, plays `PlaySlotAnimationAsDynamicMontage`; movement is ignored until the montage starts blending out |
+| `GrimVaultCharacter` | `SK_Knight` on `GetMesh()` at `BodyScale` 2 (capsule scaled too; the anim instance divides ground speed by the mesh scale), `Weapon` static mesh in `weapon_r`, `Weapons` = `DA_Sword_01..03`, keys 1/2/3 equip. `Attack(Target)` turns, stops, plays `AttackAnims[EnabledAttack]` (1 = Slash; the others are disabled for now) with `PlaySlotAnimationAsDynamicMontage`; movement is ignored until the montage starts blending out |
 | `GrimVaultPlayerController` | Right mouse button → `Attack` at the point under the cursor |
 
 To add a weapon: Banana image → Meshy image-to-3d (`meshy-t2`, ~4k tris) → `prep_weapon.py --length-m` → raise

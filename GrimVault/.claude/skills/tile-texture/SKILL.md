@@ -9,7 +9,7 @@ Dungeon tiles are placeholder meshes listed in `GrimVault/Dungeon/mapping.json`.
 200×200 uu.
 - **Floor:** `/Engine/BasicShapes/Cube` scaled to one cell.
 - **Wall:** a "thin" wall, i.e. a 40×40 centre post plus 100 uu arms towards neighbouring walls,
-  250 uu tall (`DungeonLevelActor::AddThinWall`). With `"solid": true` in the `thin` block, areas the
+  500 uu tall (mapping `thin.height`; the 2x hero is about 380 uu) (`DungeonLevelActor::AddThinWall`). With `"solid": true` in the `thin` block, areas the
   walls close off get 100×100 full-height blocks of the same material (`AddEnclosedFill`), so wall
   tops also show this texture. These are boxes of different sizes, so
   materials map textures by **world position**, not mesh UVs.
@@ -149,7 +149,7 @@ slab with `"actor": "/Script/GrimVault.GrimVaultDoor"`.
 and smoke are Niagara particle systems, built by script, so nothing needs setting by hand. FX assets
 live in `/Game/Dungeon/FX`; build them with (same commandlet as above, GrimVault module built first):
 ```
-... -script=.../scripts/ue_build_fire.py [--fire-sheet Dungeon/Art/FX/T_FirePuffs.png] [--smoke-sheet Dungeon/Art/FX/T_SmokePuffs.png] [--frames 4]
+... -script=.../scripts/ue_build_fire.py [--fire-sheet Dungeon/Art/FX/T_FirePuffs.png] [--smoke-sheet Dungeon/Art/FX/T_SmokePuffs.png] [--frames 4] [--scale 2]
 ```
 - `NS_TorchFire` (additive puffs rising in a narrow cone, yellow → orange → red) and `NS_TorchSmoke`
   (a few grey translucent puffs drifting up and off the wall) are lightweight (stateless) emitters
@@ -164,7 +164,8 @@ live in `/Game/Dungeon/FX`; build them with (same commandlet as above, GrimVault
   (plain Grayscale fails to compile and the sprites turn into grey checker squares). With no file the
   material uses a procedural noise puff. The current sheets are generated placeholders.
 - `M_TorchGlow`: radial halo, `Color` × `GlowStrength` × `Brightness` (driven by the light flicker).
-- Light tuning is on the actor (`GlowSize` 110, `Intensity` 40 cd, `LightOut` 70). The light closer than
+- `--scale` (default 2) multiplies every length of the systems (sizes, speeds, forces, bounds), not the lifetimes; keep it equal to `AGrimVaultTorch::Scale`, which scales the sconce and the glow.
+- Light tuning is on the actor (`GlowSize` 110 × `Scale`, `Intensity` 90 cd at 330 + 60 uu up, `LightOut` 70). The light closer than
   ~70 uu to the wall face blows the wall out. Fire colours much above ~3 add up to a white blob.
 - `.uasset` files are LFS "lockable", so git leaves them read-only; the script clears that flag on the
   FX folder before saving.
@@ -198,7 +199,7 @@ python -I .claude/skills/tile-texture/scripts/make_decal.py --colour "<sheet>" -
   `Color`, `RoughnessThin`/`RoughnessThick` (lerped by height, so thick crust glints). Cathedral's instance has
   `Color` (1.2, 0.6, 0.6), which pulls the brownish paint towards Dried Blood `#5A0E0E`.
 - Placement is the wall mapping entry's `"decals"` block (`DungeonLevelActor.h`): `chance` per eligible face (a
-  full-length wall face in front of a walkable cell), `size`/`height` ranges (Cathedral: 170–200 uu, nearly the full 250 uu wall, centre 115–135), `spacing` between decals, `clear`
+  full-length wall face in front of a walkable cell), `size`/`height` ranges (Cathedral: 170–200 uu, centre 230–270 on the 500 uu wall), `spacing` between decals, `clear`
   cells around torches and stairs, `seed`. Each decal is a `UDecalComponent` on the dungeon actor with its own
   dynamic instance (random frame, mirror, opacity, ±12° tilt), with `FadeScreenSize` 0 so the high camera does not fade it.
   Decal UVs run U along the decal's local Z and V along local Y, so the loader points X into the wall, Z to the
@@ -251,7 +252,7 @@ FBX rules (the Blender step bakes these in; measure the GLB first, Meshy normali
 
 | Prop | Pivot and facing | Size | Used by |
 |---|---|---|---|
-| `Torch` | flame base (basket centre); +X away from the wall; the plate's back 25 uu behind (`FlameOut` 45 − wall half-thickness 20) | 67 uu tall, 3041/1519/759 tris, no collision | `AGrimVaultTorch::Bracket` at the flame anchor; `FireLift` (14 uu) raises the fire over the basket, since flame sprites spawn centred |
+| `Torch` | flame base (basket centre); +X away from the wall; the plate's back 25 uu behind at scale 1 (`FlameOut` 70 = wall half-thickness 20 + 25 × `Scale` 2) | 67 uu tall, 3041/1519/759 tris, no collision | `AGrimVaultTorch::Bracket` at the flame anchor, scaled by `Scale` (2); `FireLift` (14 uu × `Scale`) raises the fire over the basket, since flame sprites spawn centred |
 | `StairsUp` | base centre on the floor; straight flight climbing towards -X, bottom step towards +X (Meshy built it climbing +X, so the Blender step turns it 180°). The actor turns the mesh by `MeshYaw` (-90: bottom step a quarter turn counter-clockwise from the actor's X) | base 520×520 uu (2.6 cells), 387 uu tall, 8043/4020/2010 tris, `--collision box`; the pathfinder blocks every cell whose centre is under the bounds, and the start cell is the first one along the bottom step's direction whose centre is `FootClearance` (50 uu) past them | `AGrimVaultStairs` (mapping `"stairs_up": {"as": "floor", "actor": ...}`) |
 | `StairsDown` | like `StairsUp` (base centre on the floor, entrance towards +X; Meshy built it with the entrance at -Y, so the Blender step turns it +90°), plus a shaft under the pit's opening: inside 178×224 uu centred at (-17, 2), 250 uu deep, material slot `Shaft` | StairsUp's box: 520×520 uu, 387 uu tall (X/Y/Z scaled separately from Meshy's 0.67×1×0.64); 8000/3999/1999 tris; `--collision box --emissive 0 --slot-material Shaft=/Game/Dungeon/Cathedral/Wall/Materials/MI_Cathedral_Wall_Plain.MI_Cathedral_Wall_Plain` (world-aligned brick) | `AGrimVaultPit`, a subclass of `AGrimVaultStairs` (mapping `"stairs_down": {"as": "floor", "actor": ...}`): same placement and blocking, plus the floor hole; no light in the pit (kept dark on purpose) |
 

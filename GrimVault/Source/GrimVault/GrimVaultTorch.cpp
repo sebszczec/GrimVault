@@ -109,27 +109,28 @@ void AGrimVaultTorch::Tick(float DeltaSeconds)
 void AGrimVaultTorch::Layout()
 {
 	FlameAnchor->SetRelativeLocation(FVector(FlameOut, 0.0f, FlameHeight));
-	LightRest = FVector(LightOut, 0.0f, 30.0f);
+	LightRest = FVector(LightOut, 0.0f, 30.0f * Scale);
 	Light->SetRelativeLocation(LightRest);
 	Light->SetIntensity(Intensity);
 	Light->SetAttenuationRadius(Radius);
 	Light->SetTemperature(Temperature);
 
 	Bracket->SetStaticMesh(LoadFx(BracketMesh));
+	Bracket->SetRelativeScale3D(FVector(Scale));
 
 	// The fire rises from the anchor and the smoke from just above its tips; the glow sits around the flame's body.
 	Fire->SetAsset(LoadFx(FireSystem));
 	Smoke->SetAsset(LoadFx(SmokeSystem));
-	Fire->SetRelativeLocation(FVector(0.0f, 0.0f, FireLift));
-	Smoke->SetRelativeLocation(FVector(0.0f, 0.0f, FireLift + 55.0f));
-	Glow->SetRelativeLocation(FVector(0.0f, 0.0f, FireLift + 30.0f));
+	Fire->SetRelativeLocation(FVector(0.0f, 0.0f, FireLift * Scale));
+	Smoke->SetRelativeLocation(FVector(0.0f, 0.0f, (FireLift + 55.0f) * Scale));
+	Glow->SetRelativeLocation(FVector(0.0f, 0.0f, (FireLift + 30.0f) * Scale));
 
 	GlowInstance = nullptr;
 	TArray<FMaterialSpriteElement> GlowCards;
 	if (UMaterialInterface* Material = LoadFx(GlowMaterial))
 	{
 		GlowInstance = UMaterialInstanceDynamic::Create(Material, this);
-		GlowCards.Add(Card(GlowInstance, GlowSize));
+		GlowCards.Add(Card(GlowInstance, GlowSize * Scale));
 	}
 	Glow->SetElements(GlowCards);
 }

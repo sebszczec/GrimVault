@@ -18,7 +18,9 @@ Their settings live in protected properties that Python cannot reach, so they ar
 through UGrimVaultEditorTools (the format the details panel uses for Copy and Paste). Everything here is
 rebuilt on every run; tune the numbers below, rerun, and the torches pick them up.
 
-args: [--fire-sheet Dungeon/Art/FX/T_FirePuffs.png] [--smoke-sheet Dungeon/Art/FX/T_SmokePuffs.png] [--frames 4]
+args: [--fire-sheet Dungeon/Art/FX/T_FirePuffs.png] [--smoke-sheet Dungeon/Art/FX/T_SmokePuffs.png] [--frames 4] [--scale 2]
+--scale multiplies every length (sprite sizes, spawn radius, speeds, forces, bounds) but not the lifetimes, so the
+fire keeps its timing and only grows; it matches the torch actor's Scale (the sconce model is scaled there).
 A sheet is a frames x frames grid of white shapes on black (brightness = density); a missing file
 means the procedural puff. Each particle shows a random cell, so the sheet's variety is what makes
 the fire look alive.
@@ -34,10 +36,12 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--fire-sheet", default="Dungeon/Art/FX/T_FirePuffs.png", help="relative to the project folder")
 parser.add_argument("--smoke-sheet", default="Dungeon/Art/FX/T_SmokePuffs.png", help="relative to the project folder")
 parser.add_argument("--frames", type=int, default=4, help="cells per row and column of each sheet")
+parser.add_argument("--scale", type=float, default=2.0, help="flame and smoke size, matching AGrimVaultTorch::Scale")
 args = parser.parse_args(sys.argv[1:])
 
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
 FX_DIR = "/Game/Dungeon/FX"
+S = args.scale
 TEMPLATE = "/Niagara/DefaultAssets/Templates/Systems/FountainLightweight"
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
@@ -360,27 +364,27 @@ def build_fire(material, sheet):
     # The torch's X axis points away from the wall, Z up; the system sits at the flame's base.
     build_system("NS_TorchFire", {
         "SpawnInfos": f"((Type=Rate,Rate={constant(50)}))",
-        "FixedBounds": bounds((-90, -90, -40), (90, 90, 200)),
+        "FixedBounds": bounds((-90 * S, -90 * S, -40 * S), (90 * S, 90 * S, 200 * S)),
     }, {
         "InitializeParticle": {
             "LifetimeDistribution": uniform_range(0.35, 0.6),
-            "SpriteSizeDistribution": range2(42, 58),
+            "SpriteSizeDistribution": range2(42 * S, 58 * S),
             # Upright, so the stretched puffs read as tongues of flame.
             "SpriteRotationDistribution": uniform_range(-12, 12),
         },
         "ShapeLocation": {
             "ShapePrimitive": "Sphere",
-            "SphereRadius": uniform_range(0, 8),
+            "SphereRadius": uniform_range(0, 8 * S),
         },
         "AddVelocity": {
             "VelocityType": "InCone",
-            "ConeVelocityDistribution": uniform_range(110, 160),
+            "ConeVelocityDistribution": uniform_range(110 * S, 160 * S),
             "ConeAngle": "9.000000",
         },
         # Hot gas keeps rising and speeds up a little; drag keeps it from shooting away.
-        "AccelerationForce": {"AccelerationDistribution": vector3(0, 0, 140)},
+        "AccelerationForce": {"AccelerationDistribution": vector3(0, 0, 140 * S)},
         "Drag": {"DragDistribution": constant(0.6)},
-        "CurlNoiseForce": {"NoiseStrength": "60.000000", "NoiseFrequency": "40.000000"},
+        "CurlNoiseForce": {"NoiseStrength": f(60 * S), "NoiseFrequency": "40.000000"},
         "SpriteRotationRate": {"RotationRateDistribution": uniform_range(-30, 30)},
         # Taller than wide; a fat base that thins to tongues at the top.
         "ScaleSpriteSize": {"ScaleDistribution": size_curve(
@@ -406,11 +410,11 @@ def build_smoke(material, sheet):
     # Starts above the flame tip (the actor places the component), drifts up and away from the wall.
     build_system("NS_TorchSmoke", {
         "SpawnInfos": f"((Type=Rate,Rate={constant(7)}))",
-        "FixedBounds": bounds((-120, -120, -20), (220, 120, 320)),
+        "FixedBounds": bounds((-120 * S, -120 * S, -20 * S), (220 * S, 120 * S, 320 * S)),
     }, {
         "InitializeParticle": {
             "LifetimeDistribution": uniform_range(2.0, 3.2),
-            "SpriteSizeDistribution": range2(24, 34),
+            "SpriteSizeDistribution": range2(24 * S, 34 * S),
             "SpriteRotationDistribution": uniform_range(0, 360),
             "ColorDistribution": ("(Values=((R=0.150000,G=0.125000,B=0.105000,A=1.000000),"
                                   "(R=0.150000,G=0.125000,B=0.105000,A=1.000000)),ValuesTimeRange=(X=0.000000,Y=1.000000),"
@@ -418,16 +422,16 @@ def build_smoke(material, sheet):
         },
         "ShapeLocation": {
             "ShapePrimitive": "Sphere",
-            "SphereRadius": uniform_range(0, 5),
+            "SphereRadius": uniform_range(0, 5 * S),
         },
         "AddVelocity": {
             "VelocityType": "InCone",
-            "ConeVelocityDistribution": uniform_range(30, 50),
+            "ConeVelocityDistribution": uniform_range(30 * S, 50 * S),
             "ConeAngle": "12.000000",
         },
-        "AccelerationForce": {"AccelerationDistribution": vector3(12, 0, 6)},
+        "AccelerationForce": {"AccelerationDistribution": vector3(12 * S, 0, 6 * S)},
         "Drag": {"DragDistribution": constant(0.4)},
-        "CurlNoiseForce": {"NoiseStrength": "25.000000", "NoiseFrequency": "25.000000"},
+        "CurlNoiseForce": {"NoiseStrength": f(25 * S), "NoiseFrequency": "25.000000"},
         "SpriteRotationRate": {"RotationRateDistribution": uniform_range(-25, 25)},
         "ScaleSpriteSize": {"ScaleDistribution": size_curve([(0.0, 0.8), (1.0, 3.2)])},
         # Fades in, stays faint, fades out; alpha is the smoke's thickness.

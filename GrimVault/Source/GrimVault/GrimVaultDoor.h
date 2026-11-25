@@ -44,20 +44,20 @@ private:
 	void SetTarget(float NewTarget);
 	void ApplyOpenAmount();
 
-	/** Clear width between the jambs (two leaves of half this each). */
+	/** Clear width between the jambs (two leaves of half this each); wider than the hero's 168 uu capsule. */
 	UPROPERTY(EditAnywhere, Category = "Door", meta = (ClampMin = "20.0"))
-	float OpeningWidth = 160.0f;
+	float OpeningWidth = 260.0f;
 
-	/** Clear height under the lintel. */
+	/** Clear height under the lintel; above the 2x knight (about 380 uu). */
 	UPROPERTY(EditAnywhere, Category = "Door", meta = (ClampMin = "20.0"))
-	float OpeningHeight = 200.0f;
+	float OpeningHeight = 400.0f;
 
 	/** Gap the jambs fill: between the neighbouring walls' centre posts (2 cells minus one wall thickness). */
 	UPROPERTY(EditAnywhere, Category = "Door", meta = (ClampMin = "20.0"))
 	float FrameWidth = 360.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Door", meta = (ClampMin = "1.0"))
-	float WallHeight = 250.0f;
+	float WallHeight = 500.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Door", meta = (ClampMin = "1.0"))
 	float WallThickness = 40.0f;

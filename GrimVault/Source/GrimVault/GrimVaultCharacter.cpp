@@ -8,7 +8,6 @@
 #include "Animation/Skeleton.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
-#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EnhancedInputComponent.h"
@@ -41,6 +40,12 @@ namespace
 	const FRotator CameraRotation(-55.0f, 45.0f, 0.0f);
 	const FRotator OverviewRotation(-85.0f, 45.0f, 0.0f);
 
+	// The knight is drawn at twice its modelled size; the capsule grows with it.
+	constexpr float BodyScale = 2.0f;
+
+	// Only the weapon's second attack (the slash) plays for now; the others are disabled.
+	constexpr int32 EnabledAttack = 1;
+
 	const FName WeaponSocket(TEXT("weapon_r"));
 	const TCHAR* WeaponAssets[] = {
 		TEXT("/Game/Characters/Weapons/DA_Sword_01.DA_Sword_01"),
@@ -56,7 +61,7 @@ FRotator AGrimVaultCharacter::GetPlayCameraRotation()
 
 AGrimVaultCharacter::AGrimVaultCharacter()
 {
-	GetCapsuleComponent()->InitCapsuleSize(42.0f, 96.0f);
+	GetCapsuleComponent()->InitCapsuleSize(42.0f * BodyScale, 96.0f * BodyScale);
 
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationPitch = false;
@@ -76,7 +81,8 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	// The knight stands on the capsule's bottom; the mesh faces +Y, the actor +X.
 	USkeletalMeshComponent* Body = GetMesh();
 	Body->SetSkeletalMesh(KnightMesh.Object);
-	Body->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, -96.0f), FRotator(0.0f, -90.0f, 0.0f));
+	Body->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, -96.0f * BodyScale), FRotator(0.0f, -90.0f, 0.0f));
+	Body->SetRelativeScale3D(FVector(BodyScale));
 	Body->SetAnimInstanceClass(UGrimVaultHeroAnimInstance::StaticClass());
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	// Floor decals (the blood at the start) would paint the feet.
@@ -95,22 +101,6 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 			Weapons.Add(Data.Object);
 		}
 	}
-
-	// Candle-warm lantern just above the head and below the 250 uu wall tops, so it lights the
-	// wall faces around the hero and walls cast shadows away from it.
-	Lantern = CreateDefaultSubobject<UPointLightComponent>(TEXT("Lantern"));
-	Lantern->SetupAttachment(GetCapsuleComponent());
-	Lantern->SetRelativeLocation(FVector(0.0f, 0.0f, 120.0f));
-	Lantern->SetIntensityUnits(ELightUnits::Candelas);
-	Lantern->SetIntensity(40.0f);
-	Lantern->SetAttenuationRadius(1400.0f);
-	Lantern->SetUseTemperature(true);
-	Lantern->SetTemperature(3000.0f);
-	Lantern->SetSourceRadius(8.0f);
-	Lantern->SetCastShadows(true);
-	// The body would otherwise throw a dark disc on the floor right under the light.
-	Body->SetCastShadow(false);
-	Weapon->SetCastShadow(false);
 
 	// Fixed camera angle in world space; it follows the hero but never turns with it.
 	CameraArm = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraArm"));
@@ -148,22 +138,20 @@ void AGrimVaultCharacter::EquipWeapon(int32 Index)
 	}
 	CurrentWeapon = Weapons[Index];
 	Weapon->SetStaticMesh(CurrentWeapon->Mesh);
-	NextAttack = 0;
 }
 
 void AGrimVaultCharacter::Attack(const FVector& Target)
 {
 	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
-	if (bAttacking || bFlying || !AnimInstance || !CurrentWeapon || CurrentWeapon->AttackAnims.IsEmpty())
+	if (bAttacking || bFlying || !AnimInstance || !CurrentWeapon || !CurrentWeapon->AttackAnims.IsValidIndex(EnabledAttack))
 	{
 		return;
 	}
-	UAnimSequenceBase* Anim = CurrentWeapon->AttackAnims[NextAttack % CurrentWeapon->AttackAnims.Num()];
+	UAnimSequenceBase* Anim = CurrentWeapon->AttackAnims[EnabledAttack];
 	if (!Anim)
 	{
 		return;
 	}
-	NextAttack = (NextAttack + 1) % CurrentWeapon->AttackAnims.Num();
 
 	if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
 	{

@@ -11,7 +11,6 @@ class UCameraComponent;
 class UGrimVaultWeaponData;
 class UInputAction;
 class UInputMappingContext;
-class UPointLightComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
 struct FInputActionValue;
@@ -21,9 +20,9 @@ struct FInputActionValue;
  * or with WASD; F switches to flying through walls for inspecting the level. Input actions are
  * created in code, so the project needs no input assets.
  *
- * The body is the undead knight SK_Knight, animated by UGrimVaultHeroAnimInstance. It holds a weapon
- * (UGrimVaultWeaponData) in the "weapon_r" socket; 1/2/3 switch between Weapons, the right mouse
- * button attacks towards the cursor.
+ * The body is the undead knight SK_Knight at twice its modelled size, animated by UGrimVaultHeroAnimInstance.
+ * It holds a weapon (UGrimVaultWeaponData) in the "weapon_r" socket; 1/2/3 switch between Weapons, the
+ * right mouse button plays the weapon's second attack towards the cursor (the others are disabled for now).
  */
 UCLASS()
 class GRIMVAULT_API AGrimVaultCharacter : public ACharacter
@@ -39,7 +38,7 @@ public:
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void NotifyControllerChanged() override;
 
-	/** Turns towards Target and plays the held weapon's next attack; ignored while one is playing. */
+	/** Turns towards Target and plays the held weapon's second attack; ignored while one is playing. */
 	void Attack(const FVector& Target);
 
 	/** True from the start of an attack until it starts blending out; the hero does not walk meanwhile. */
@@ -86,10 +85,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UGrimVaultWeaponData> CurrentWeapon;
 
-	/** Warm light carried above the hero's head, so nearby floor and walls are visible. */
-	UPROPERTY(VisibleAnywhere, Category = "Light")
-	TObjectPtr<UPointLightComponent> Lantern;
-
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> InputContext;
 
@@ -106,8 +101,6 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> AttackMontage;
 
-	/** Which of the weapon's AttackAnims plays next. */
-	int32 NextAttack = 0;
 	bool bAttacking = false;
 	bool bFlying = false;
 	bool bFast = false;

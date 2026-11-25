@@ -23,17 +23,17 @@
 namespace
 {
 	// Height of the pawn's centre above the floor: capsule half height plus a small gap.
-	constexpr float SpawnHeight = 110.0f;
+	constexpr float SpawnHeight = 200.0f;
 
 	// Sun in lux, sky light scale, and the manual exposure bias (EV). The blue-tinted sun is dim (about a
 	// quarter of its lux after the tint), so unlit floor reads as dim cold stone, while torches (about 10 lux
-	// at 2 m) and the hero's lantern are the real light; the sun casts no shadows, so shadows come from them.
+	// at 2 m) are the real light; the sun casts no shadows, so shadows come from them.
 	constexpr float SunIntensity = 4.0f;
 	constexpr float SkyIntensity = 1.5f;
 	constexpr float ExposureBias = 0.0f;
 
 	// Cathedral mood: the light that fills the dark is cold Crypt Blue, so the darkness reads blue-black
-	// and only the torches and the lantern are warm. Saturation is pulled down to mute the amber pools.
+	// and only the torches are warm. Saturation is pulled down to mute the amber pools.
 	const FLinearColor AmbientColor(0.42f, 0.52f, 0.85f);
 	constexpr float Saturation = 0.85f;
 }
@@ -162,14 +162,14 @@ void AGrimVaultGameModeBase::PlaceStartDecal(const FVector& StartLocation) const
 		Stairs.Add(It->GetFootprint());
 	}
 	const FVector ToCamera = -AGrimVaultCharacter::GetPlayCameraRotation().Vector();
-	// The hero (about 60 uu wide, 200 uu tall) hides the floor under it and a strip behind it as the camera sees it.
-	const FVector2D Behind = -FVector2D(ToCamera).GetSafeNormal() * (200.0 * FVector2D(ToCamera).Size() / ToCamera.Z);
+	// The hero (about 120 uu wide, 400 uu tall) hides the floor under it and a strip behind it as the camera sees it.
+	const FVector2D Behind = -FVector2D(ToCamera).GetSafeNormal() * (400.0 * FVector2D(ToCamera).Size() / ToCamera.Z);
 	const FVector2D Hero(StartLocation);
 	auto UnderHero = [&](const FVector& Floor)
 	{
 		const FVector2D P = FVector2D(Floor) - Hero;
 		const double T = FMath::Clamp(FVector2D::DotProduct(P, Behind) / Behind.SizeSquared(), 0.0, 1.0);
-		return (P - Behind * T).Size() < 60.0;
+		return (P - Behind * T).Size() < 120.0;
 	};
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(StartDecal), false);
 	for (TActorIterator<APawn> It(GetWorld()); It; ++It)

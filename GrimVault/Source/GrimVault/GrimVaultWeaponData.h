@@ -26,7 +26,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	TObjectPtr<UStaticMesh> Mesh;
 
-	/** Played in turn, one per attack, in the hero's default slot. */
+	/** Attacks in the hero's default slot; for now the hero plays only the second one. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	TArray<TObjectPtr<UAnimSequenceBase>> AttackAnims;
 

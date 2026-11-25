@@ -6,6 +6,7 @@
 #include "Animation/AnimationPoseData.h"
 #include "Animation/Skeleton.h"
 #include "AnimationRuntime.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Pawn.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -88,8 +89,11 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 	Locomotion.Run = Hero->Run;
 	Locomotion.WalkSpeed = Hero->WalkSpeed;
 	Locomotion.RunSpeed = FMath::Max(Hero->RunSpeed, Hero->WalkSpeed + 1.0f);
+	// Speed in the clips' own units: a scaled-up body covers more ground per step.
 	const APawn* Pawn = InAnimInstance->TryGetPawnOwner();
-	Locomotion.Speed = Pawn ? Pawn->GetVelocity().Size2D() : 0.0f;
+	const USkeletalMeshComponent* Body = InAnimInstance->GetSkelMeshComponent();
+	const float BodyScale = Body ? FMath::Max(Body->GetComponentScale().Z, UE_KINDA_SMALL_NUMBER) : 1.0f;
+	Locomotion.Speed = Pawn ? Pawn->GetVelocity().Size2D() / BodyScale : 0.0f;
 }
 
 void FGrimVaultHeroAnimProxy::GetCustomNodes(TArray<FAnimNode_Base*>& OutNodes)
