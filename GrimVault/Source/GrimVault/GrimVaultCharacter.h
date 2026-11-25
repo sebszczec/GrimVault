@@ -23,6 +23,7 @@ struct FInputActionValue;
  * The body is the undead knight SK_Knight at twice its modelled size, animated by UGrimVaultHeroAnimInstance.
  * It holds a weapon (UGrimVaultWeaponData) in the "weapon_r" socket; 1/2/3 switch between Weapons, the
  * right mouse button plays the weapon's second attack towards the cursor (the others are disabled for now).
+ * A right click in the second half of a swing queues the next one; holding the button keeps swinging.
  */
 UCLASS()
 class GRIMVAULT_API AGrimVaultCharacter : public ACharacter
@@ -38,8 +39,14 @@ public:
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void NotifyControllerChanged() override;
 
-	/** Turns towards Target and plays the held weapon's second attack; ignored while one is playing. */
+	/**
+	 * Turns towards Target and plays the held weapon's second attack. While one is playing, a call in its
+	 * second half queues one more swing at Target (the latest target wins); earlier calls are ignored.
+	 */
 	void Attack(const FVector& Target);
+
+	/** Drops a queued swing, e.g. when the player clicks to move instead. */
+	void ClearQueuedAttack() { bAttackQueued = false; }
 
 	/** True from the start of an attack until it starts blending out; the hero does not walk meanwhile. */
 	bool IsAttacking() const { return bAttacking; }
@@ -102,6 +109,8 @@ private:
 	TObjectPtr<UAnimMontage> AttackMontage;
 
 	bool bAttacking = false;
+	bool bAttackQueued = false;
+	FVector QueuedAttackTarget = FVector::ZeroVector;
 	bool bFlying = false;
 	bool bFast = false;
 	bool bOverview = false;

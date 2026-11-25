@@ -59,7 +59,8 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(InputComponent);
 	Input->BindAction(ClickAction, ETriggerEvent::Started, this, &AGrimVaultPlayerController::OnClickStarted);
 	Input->BindAction(ClickAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnClickHeld);
-	Input->BindAction(AttackAction, ETriggerEvent::Started, this, &AGrimVaultPlayerController::OnAttack);
+	// Triggered fires every frame while held, so holding the button keeps queueing swings at the cursor.
+	Input->BindAction(AttackAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnAttack);
 }
 
 void AGrimVaultPlayerController::OnAttack()
@@ -74,6 +75,10 @@ void AGrimVaultPlayerController::OnAttack()
 
 void AGrimVaultPlayerController::OnClickStarted()
 {
+	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
+	{
+		Hero->ClearQueuedAttack();
+	}
 	MoveToCursor();
 }
 

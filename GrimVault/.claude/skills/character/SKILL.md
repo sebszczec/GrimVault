@@ -52,7 +52,7 @@ UnrealEditor-Cmd.exe GrimVault.uproject -run=pythonscript "-script=<abs>/.claude
 | `GrimVaultWeaponData` | `UPrimaryDataAsset`: `Mesh`, `AttackAnims` (only index 1 plays for now), `AttackPlayRate`, `Damage` (unused, nothing to hit yet) |
 | `GrimVaultHeroAnimInstance` | Anim graph in C++, with no AnimBP: `FGrimVaultHeroAnimProxy::GetCustomRootNode` → `FAnimNode_Slot` (DefaultSlot) → `FGrimVaultLocomotionNode` (idle/walk/run by ground speed, walk/run share one phase, play rate follows speed, clamped 0.5–2; `WalkSpeed` 140 / `RunSpeed` 420 uu/s are the clips' own speeds) |
 | `GrimVaultCharacter` | `SK_Knight` on `GetMesh()` at `BodyScale` 2 (capsule scaled too; the anim instance divides ground speed by the mesh scale), `Weapon` static mesh in `weapon_r`, `Weapons` = `DA_Sword_01..03`, keys 1/2/3 equip. `Attack(Target)` turns, stops, plays `AttackAnims[EnabledAttack]` (1 = Slash; the others are disabled for now) with `PlaySlotAnimationAsDynamicMontage`; movement is ignored until the montage starts blending out |
-| `GrimVaultPlayerController` | Right mouse button → `Attack` at the point under the cursor |
+| `GrimVaultPlayerController` | Right mouse button → `Attack` at the point under the cursor, every frame while held (`ETriggerEvent::Triggered`). A call in the second half of a swing (`AttackBufferStart` 0.5) queues one more swing (latest target wins), started from `OnMontageBlendingOut`; a left click drops it |
 
 To add a weapon: Banana image → Meshy image-to-3d (`meshy-t2`, ~4k tris) → `prep_weapon.py --length-m` → raise
 `--swords` and add `DA_Sword_NN` to `WeaponAssets` in `GrimVaultCharacter.cpp` (and a key).

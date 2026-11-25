@@ -31,7 +31,7 @@ public:
 	TArray<TObjectPtr<UAnimSequenceBase>> AttackAnims;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (ClampMin = "0.1"))
-	float AttackPlayRate = 1.0f;
+	float AttackPlayRate = 2.0f;
 
 	/** Not used yet: there is nothing to hit. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")

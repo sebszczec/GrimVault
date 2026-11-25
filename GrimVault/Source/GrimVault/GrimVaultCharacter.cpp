@@ -46,6 +46,9 @@ namespace
 	// Only the weapon's second attack (the slash) plays for now; the others are disabled.
 	constexpr int32 EnabledAttack = 1;
 
+	// Fraction of a swing after which another right click is queued instead of dropped.
+	constexpr float AttackBufferStart = 0.5f;
+
 	const FName WeaponSocket(TEXT("weapon_r"));
 	const TCHAR* WeaponAssets[] = {
 		TEXT("/Game/Characters/Weapons/DA_Sword_01.DA_Sword_01"),
@@ -143,7 +146,21 @@ void AGrimVaultCharacter::EquipWeapon(int32 Index)
 void AGrimVaultCharacter::Attack(const FVector& Target)
 {
 	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
-	if (bAttacking || bFlying || !AnimInstance || !CurrentWeapon || !CurrentWeapon->AttackAnims.IsValidIndex(EnabledAttack))
+	if (bAttacking)
+	{
+		const float Length = AttackMontage ? AttackMontage->GetPlayLength() : 0.0f;
+		if (AnimInstance && Length > 0.0f && AnimInstance->Montage_GetPosition(AttackMontage) / Length >= AttackBufferStart)
+		{
+			bAttackQueued = true;
+			QueuedAttackTarget = Target;
+			if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
+			{
+				PlayerController->CancelPath();
+			}
+		}
+		return;
+	}
+	if (bFlying || !AnimInstance || !CurrentWeapon || !CurrentWeapon->AttackAnims.IsValidIndex(EnabledAttack))
 	{
 		return;
 	}
@@ -175,6 +192,11 @@ void AGrimVaultCharacter::OnMontageBlendingOut(UAnimMontage* Montage, bool bInte
 	if (Montage == AttackMontage)
 	{
 		bAttacking = false;
+		if (bAttackQueued)
+		{
+			bAttackQueued = false;
+			Attack(QueuedAttackTarget);
+		}
 	}
 }
 
