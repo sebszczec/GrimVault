@@ -8,6 +8,9 @@ GrimVault/*.sln
 GrimVault/*.slnx
 GrimVault/Content/Developers/
 GrimVault/Content/Collections/
+GrimVault/Plugins/*/Binaries/
+GrimVault/Plugins/*/Intermediate/
+Builds/
 
 # Raw Meshy downloads for the hero and swords (~125 MB); the game uses the Blender exports in
 # Dungeon/Art/Knight/SK and Dungeon/Art/Weapons/Swords, and Meshy can re-download them.

@@ -19,7 +19,7 @@ $env:Path = "C:\Program Files\nodejs;$env:APPDATA\npm;$env:USERPROFILE\.cargo\bi
 | `packages/core`, `packages/cli`, `packages/mcp`, `apps/editor` | `pnpm build`, then `pnpm test` |
 | `apps/editor` UI or anything the desktop app shows | also `pnpm desktop:build` |
 | `unreal/python` | `python -m unittest discover -s unreal/python -p "test_*.py"` |
-| `unreal/DungeonLoader` (C++) | the GrimVault editor build, which compiles the plugin (see below) |
+| `GrimVault/Plugins/DungeonLoader` (C++) | the GrimVault editor build, which compiles the plugin (see below) |
 | Docs only | nothing |
 
 Run the checks in this order and stop at the first failure.
@@ -28,7 +28,7 @@ Run the checks in this order and stop at the first failure.
 2. `pnpm test`
 3. Python tests (if `unreal/python` changed)
 4. `pnpm desktop:build` (if the editor or desktop app changed; slow on the first run)
-5. GrimVault editor build (if `unreal/DungeonLoader` changed). The Unreal editor must be closed
+5. GrimVault editor build (if `GrimVault/Plugins/DungeonLoader` changed). The Unreal editor must be closed
    (`tasklist | grep -i UnrealEditor`). Run from Bash; it ends with `Result: Succeeded`:
    ```
    "/c/Users/sebsz/Epic Games/UE_5.8/Engine/Build/BatchFiles/Build.bat" GrimVaultEditor Win64 Development \

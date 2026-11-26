@@ -32,10 +32,10 @@ public:
 
 	/** The template used, relative to the project folder. */
 	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
-	FString LevelPath = TEXT("Dungeon/grimvault-01.level.json");
+	FString LevelPath = TEXT("Content/Dungeon/Data/grimvault-01.level.json");
 
 	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
-	FString MappingPath = TEXT("Dungeon/mapping.json");
+	FString MappingPath = TEXT("Content/Dungeon/Data/mapping.json");
 
 	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
 	float CellSize = 200.0f;

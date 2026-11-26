@@ -5,5 +5,3 @@ dist/
 *.tsbuildinfo
 __pycache__/
 apps/desktop/src-tauri/target/
-unreal/DungeonLoader/Binaries/
-unreal/DungeonLoader/Intermediate/

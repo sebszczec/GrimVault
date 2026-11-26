@@ -19,8 +19,10 @@
 #include "GrimVaultHUD.h"
 #include "GrimVaultPlayerController.h"
 #include "GrimVaultStairs.h"
+#include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/Paths.h"
 
 namespace
 {
@@ -86,9 +88,18 @@ void AGrimVaultGameModeBase::InitGame(const FString& MapName, const FString& Opt
 	if (Placed)
 	{
 		Dungeon = *Placed;
-		if (!CommandLinePath.IsEmpty())
+		const auto Missing = [](const FString& Path)
+		{
+			const FString Full = FPaths::IsRelative(Path) ? FPaths::Combine(FPaths::ProjectDir(), Path) : Path;
+			return !IFileManager::Get().FileExists(*Full);
+		};
+		if (!CommandLinePath.IsEmpty() || Missing(Dungeon->LevelPath))
 		{
 			Dungeon->LevelPath = LevelPath;
+		}
+		if (Missing(Dungeon->MappingPath))
+		{
+			Dungeon->MappingPath = MappingPath;
 		}
 	}
 	else

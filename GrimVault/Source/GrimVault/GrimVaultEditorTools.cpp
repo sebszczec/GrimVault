@@ -24,6 +24,7 @@ FTransform UGrimVaultEditorTools::GetBoneComponentTransform(USkeletalMesh* Mesh,
 
 bool UGrimVaultEditorTools::SetMeshSocket(USkeletalMesh* Mesh, FName Socket, FName Bone, const FTransform& ComponentTransform)
 {
+#if WITH_EDITOR
 	if (!Mesh || Mesh->GetRefSkeleton().FindBoneIndex(Bone) == INDEX_NONE)
 	{
 		return false;
@@ -42,6 +43,9 @@ bool UGrimVaultEditorTools::SetMeshSocket(USkeletalMesh* Mesh, FName Socket, FNa
 	MeshSocket->RelativeScale = FVector::OneVector;
 	Mesh->MarkPackageDirty();
 	return true;
+#else
+	return false;
+#endif
 }
 
 FString UGrimVaultEditorTools::GetPropertyText(UObject* Object, FName Property)
@@ -83,7 +87,7 @@ TArray<UObject*> UGrimVaultEditorTools::GetInnerObjects(UObject* Outer)
 	TArray<UObject*> Objects;
 	if (Outer)
 	{
-		GetObjectsWithOuter(Outer, Objects, true);
+		GetObjectsWithOuter(Outer, Objects, EGetObjectsFlags::IncludeNestedObjects);
 	}
 	return Objects;
 }

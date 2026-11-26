@@ -36,11 +36,11 @@ and fail with `Cannot find module`. If you must use Bash, call `node_modules/.bi
 - `packages/mcp` — MCP server (stdio). Tools listed below.
 - `apps/editor` — React + Canvas GUI. Shares the core library.
 - `apps/desktop` — Tauri 2 wrapper around the editor (`src-tauri/`).
-- `unreal/` — Unreal integration for UE 5.8: C++ plugin `DungeonLoader/`, Python importer `python/`,
+- `unreal/` — Unreal integration for UE 5.8: Python importer `python/`,
   shared `mapping.example.json`. A mapping value is an asset path, `{mesh, scale?, offset?, material?, color?, thin?, actor?}`, or
   `{as, actor?}` (built as another entry, e.g. a torch as a wall), or `{decal}` (a floor decal under a marker)
   (see `unreal/README.md`); keep `load_mapping` in Python and the parser in `DungeonLevelActor.cpp` in step.
-  The plugin is built by the sibling `GrimVault` project, which loads it through `AdditionalPluginDirectories`;
+  The C++ `DungeonLoader` plugin lives in the sibling `GrimVault` project (`GrimVault/Plugins/DungeonLoader/`) and is built with it;
   the `unreal` Python calls are not run here. The Python planning logic has unit tests
   (`python -m unittest discover -s unreal/python -p "test_*.py"`).
 - `schemas/level.schema.json` — JSON Schema for level files (`describe_schema` returns it).

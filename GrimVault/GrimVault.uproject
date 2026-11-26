@@ -30,8 +30,5 @@
 			"Name": "Niagara",
 			"Enabled": true
 		}
-	],
-	"AdditionalPluginDirectories": [
-		"../DungeonGenerator/unreal"
 	]
 }

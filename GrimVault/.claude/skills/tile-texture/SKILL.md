@@ -1,11 +1,11 @@
 ---
 name: tile-texture
-description: Create and install dungeon tile textures (floors and walls) and wall decals (blood symbols) for GrimVault. Covers writing an AI image prompt (Nano Banana / Gemini), turning generated colour + height images into PBR sets, importing them into Unreal with world-aligned materials, and hooking them into Dungeon/mapping.json. Use when the user asks for floor or wall art, a texture prompt, a new variant or theme, or says a tile looks wrong in game (missing, checkered, too small, flat, wrong lighting).
+description: Create and install dungeon tile textures (floors and walls) and wall decals (blood symbols) for GrimVault. Covers writing an AI image prompt (Nano Banana / Gemini), turning generated colour + height images into PBR sets, importing them into Unreal with world-aligned materials, and hooking them into Content/Dungeon/Data/mapping.json. Use when the user asks for floor or wall art, a texture prompt, a new variant or theme, or says a tile looks wrong in game (missing, checkered, too small, flat, wrong lighting).
 ---
 
 # Tile textures (floor, wall)
 
-Dungeon tiles are placeholder meshes listed in `GrimVault/Dungeon/mapping.json`. A cell is
+Dungeon tiles are placeholder meshes listed in `GrimVault/Content/Dungeon/Data/mapping.json`. A cell is
 200×200 uu.
 - **Floor:** `/Engine/BasicShapes/Cube` scaled to one cell.
 - **Wall:** a "thin" wall, i.e. a 40×40 centre post plus 100 uu arms towards neighbouring walls,
@@ -114,7 +114,7 @@ Masters:
 
 ## 4. Hook into the level
 
-In `GrimVault/Dungeon/mapping.json` set the tile's `"material"` to
+In `GrimVault/Content/Dungeon/Data/mapping.json` set the tile's `"material"` to
 `/Game/Dungeon/<Theme>/<Tile>/Materials/MI_<Theme>_<Tile>_<Variant>.MI_<Theme>_<Tile>_<Variant>`
 and **remove `"color"`**, which would tint the texture. Keep the wall's `"thin"` block. In game,
 press **R** to reload the level. Shaders compile for a while on first open.
@@ -124,7 +124,7 @@ To commit (only when the user asks), add the source images, the generated `T_*.p
 automatically.
 
 One tile name maps to one material, so mixing variants per cell needs loader support
-(`DungeonGenerator/unreal/DungeonLoader`), which doesn't exist yet.
+(`GrimVault/Plugins/DungeonLoader`), which doesn't exist yet.
 
 ## Doors
 
@@ -207,9 +207,17 @@ fades the light in (0.05 s) and out (0.2 s) and makes it jitter with sudden flas
 
 `DA_Sword_02` (equipped with key `2`) coats the blade in hoarfrost, freezing mist, and diamond-dust glints while swinging, with a cool icy point light (`AttackLightFlicker` 0.15 for a steady shimmer instead of electric jitter).
 ```
-... -script=.../scripts/ue_build_frost.py [--sword 2] [--crystal-sheet Dungeon/Art/Weapons/FX/T_FrostCrystals.png] [--mist-sheet Dungeon/Art/FX/T_SmokePuffs.png] [--frames 4] [--light 25] [--flicker 0.15] [--color 0.55,0.88,1.0]
+... -script=.../scripts/ue_build_frost.py [--sword 2] [--crystal-sheet Dungeon/Art/Weapons/FX/T_FrostCrystals.png] [--mist-sheet Dungeon/Art/Weapons/FX/T_SmokePuffs.png] [--frames 4] [--light 25] [--flicker 0.15] [--color 0.55,0.88,1.0]
 ```
 - Builds `/Game/Characters/Weapons/FX`: `NS_SwordFrostMist` (35/s translucent freezing vapor puffs from `T_FrostMist`), `NS_SwordFrostCrystals` (55/s additive hoarfrost clusters from `T_FrostCrystals`, random cell with no blending), `NS_SwordFrostGlints` (40/s diamond-dust star flecks), `M_FrostMist`, `M_FrostCrystal`, `M_FrostGlint`, and updates `DA_Sword_02`.
+
+## Sword fire
+
+`DA_Sword_03` (equipped with key `3`) wraps the blade in curling flames, hot embers, and light soot smoke while swinging, with a warm flickering point light (`AttackLightFlicker` 0.55).
+```
+... -script=.../scripts/ue_build_fire_sword.py [--sword 3] [--flame-sheet Dungeon/Art/Weapons/FX/T_SwordFlames.png] [--smoke-sheet Dungeon/Art/FX/T_SmokePuffs.png] [--frames 4] [--light 35] [--flicker 0.55] [--color 1.0,0.42,0.12]
+```
+- Builds `/Game/Characters/Weapons/FX`: `NS_SwordFireSmoke` (25/s translucent smoke puffs from `T_SwordSmoke`), `NS_SwordFlames` (75/s additive flame tongues from `T_SwordFlames`, random cell with no blending), `NS_SwordEmbers` (45/s hot cinders), `M_SwordFireSmoke`, `M_SwordFlame`, `M_SwordEmber`, and updates `DA_Sword_03`.
 
 ## Wall decals (blood symbols)
 

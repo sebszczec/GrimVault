@@ -1,13 +1,13 @@
 ---
 name: build-game
-description: Build and check the GrimVault Unreal (UE 5.8) game: compile the C++ (game module plus the DungeonLoader plugin), run headless editor Python scripts, and read the editor log. Use after changing anything in GrimVault/Source or DungeonGenerator/unreal/DungeonLoader, when the user asks to build, compile or check the game, or when something in Play looks wrong and the log is needed.
+description: Build and check the GrimVault Unreal (UE 5.8) game: compile the C++ (game module plus the DungeonLoader plugin), run headless editor Python scripts, and read the editor log. Use after changing anything in GrimVault/Source or GrimVault/Plugins/DungeonLoader, when the user asks to build, compile or check the game, or when something in Play looks wrong and the log is needed.
 ---
 
 # Build and check GrimVault
 
 The git repository root is `Grimvault/`, holding `GrimVault/` (this Unreal project) and
-`DungeonGenerator/` (the level generator, which has its own `verify-project` skill). The game
-loads the generator's `DungeonLoader` plugin through `AdditionalPluginDirectories`, so building
+`DungeonGenerator/` (the level generator, which has its own `verify-project` skill). The
+`DungeonLoader` plugin lives inside `GrimVault/Plugins/DungeonLoader/`, so building
 the game also compiles the plugin.
 
 ## Code map (`GrimVault/Source/GrimVault/`)
@@ -15,7 +15,7 @@ the game also compiles the plugin.
 | File | What it owns |
 |---|---|
 | `GrimVaultCharacter` | Hero: the undead knight `SK_Knight` (drawn at 2× scale, `BodyScale`; capsule 84 × 192) with a sword in the `weapon_r` socket (1/2/3 switch, right mouse plays only the second attack; see the character skill, which also covers `GrimVaultHeroAnimInstance` and `GrimVaultWeaponData`); isometric camera on a spring arm (55° down, 45° yaw); input actions created in code (no input assets); the hero carries no light |
-| `GrimVaultGameModeBase` | Spawns lighting (sun, sky light, unbound post-process with **manual exposure**, bias 0), the `ADungeonLevelActor` from `Dungeon/*.level.json` + `Dungeon/mapping.json`, and the player start. The startup map `/Game/Maps/Dungeon` already holds the dungeon actor and these lights (so the level shows in the editor; click **Rebuild** on the actor after editing the JSON); the game mode reuses them, rebuilds the dungeon on Play, and spawns them only in maps without them. `R` in game rebuilds the dungeon. |
+| `GrimVaultGameModeBase` | Spawns lighting (sun, sky light, unbound post-process with **manual exposure**, bias 0), the `ADungeonLevelActor` from `Content/Dungeon/Data/*.level.json` + `Content/Dungeon/Data/mapping.json`, and the player start. The startup map `/Game/Maps/Dungeon` already holds the dungeon actor and these lights (so the level shows in the editor; click **Rebuild** on the actor after editing the JSON); the game mode reuses them, rebuilds the dungeon on Play, and spawns them only in maps without them. `R` in game rebuilds the dungeon. |
 | `GrimVaultHUD` | Canvas HUD (no widget assets), set as `HUDClass` by the game mode: FPS top-left (refreshed 4×/s; amber under 60, red under 30) and a 260 px minimap top-right (scaled from 1080p). The minimap shows only cells within `RevealRadius` (6) of where the hero has been, resets when `ADungeonLevelActor::GetBuildVersion()` changes (R), turns with the camera yaw (screen up = map up, drawn as one triangle list) and scales the level to fit, and marks torches (from the `GrimVaultTorch` actors, since the grid reports them as walls) and the hero (pulsing dot). There is no on-screen help text |
 | `GrimVaultPlayerController` | Click / hold to move along a path; right click attacks towards the cursor (queued from mid-swing, repeated while held) |
 | `GrimVaultDoor` | Double door spawned on every `door` tile through the mapping's `"actor"` field: wall-material jambs filling the 360 uu gap between the neighbouring wall posts around a 260 × 400 uu opening (sized for the 2× hero), a lintel over the 500 uu walls, and two leaves on hinges. A trigger (±220 uu along the passage) swings them away from the first pawn and closes them when no pawn is left. Pieces are engine cubes; materials come from `/Game/Dungeon/Cathedral/Door` (see the tile-texture skill). Door actors are transient; the dungeon actor rebuilds itself once when the map opens in the editor, so they show without clicking **Rebuild** |
