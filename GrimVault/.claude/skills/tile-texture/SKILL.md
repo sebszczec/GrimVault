@@ -178,6 +178,39 @@ live in `/Game/Dungeon/FX`; build them with (same commandlet as above, GrimVault
   ticks before moving the camera for the next shot, or the image shows the next view. Particles run in the editor viewport.
   From Git Bash, prefix with `MSYS_NO_PATHCONV=1` so `/Game/Maps/Dungeon` is not rewritten.
 
+## Sword lightning
+
+`DA_Sword_01` crackles with lightning while it swings. `AGrimVaultCharacter::EquipWeapon` creates one `UNiagaraComponent` per
+`AttackEffects` entry at the centre of the sword mesh's bounds (inside `Weapon`, so at the hero's 2x scale), and moves
+`WeaponLight` there. `SetAttackEffects` starts them when the attack montage starts and stops them when it blends out; `Tick`
+fades the light in (0.05 s) and out (0.2 s) and makes it jitter with sudden flashes (no shadows, 450 uu radius, channel 0).
+```
+... -script=.../scripts/ue_build_lightning.py [--sword 1] [--sheet Dungeon/Art/Weapons/FX/T_LightningArcs.png] [--frames 4] [--light 30] [--color 0.45,0.7,1.0]
+```
+- Builds `/Game/Characters/Weapons/FX`: `NS_SwordLightning` (70 arcs/s living 0.05–0.11 s, 30–65 uu, random rotation, in a box
+  sized from `SM_Sword_NN`, each a random cell of the arc sheet), `NS_SwordSparks` (35/s tiny dots thrown from the blade centre, drag 6), `M_LightningArc`, `M_ElectricSpark`,
+  and sets the sword's `AttackEffects` / `AttackLightIntensity` / `AttackLightColor`. Particle colour = `--color` x 5 (arcs) / x 8 (sparks).
+- Lightweight emitters simulate in the component's space, so positions and speeds are in sword-mesh units (x2 on screen);
+  sprite sizes are world units.
+- Arc sheet: a frames x frames grid of white bolts on pure black, imported like the fire sheets. The current one is a
+  Nano Banana JPEG (`T_LightningArcs.jfif`, 2048) turned into `T_LightningArcs.png` at 1024 (256 px cells are plenty for
+  arcs this small on screen; ~1.3 MB in memory) with black under 10 crushed (JPEG noise). Its arcs show one random cell
+  each with no blending into the next (`bSubImageBlend` off, ParticleSubUV `blend` off), so one texture read per pixel.
+  The sheet is required. A procedural shader bolt (tens of ALU ops per pixel) was compared with it and dropped.
+- `AttackEffects` are **soft** references. The hero loads the `DA_Sword_NN` in its constructor, and
+  whatever they hard-reference is loaded at startup and stays rooted, so the script would crash (`Assertion failed:
+  !IsRooted()`) when rebuilding those materials. If that happens anyway, delete `Content/Characters/Weapons/FX/*.uasset`
+  (all generated) and rerun.
+- Shared helpers for the FX scripts (materials, distribution text, `build_system`) live in `scripts/fx_niagara.py`.
+
+## Sword frost
+
+`DA_Sword_02` (equipped with key `2`) coats the blade in hoarfrost, freezing mist, and diamond-dust glints while swinging, with a cool icy point light (`AttackLightFlicker` 0.15 for a steady shimmer instead of electric jitter).
+```
+... -script=.../scripts/ue_build_frost.py [--sword 2] [--crystal-sheet Dungeon/Art/Weapons/FX/T_FrostCrystals.png] [--mist-sheet Dungeon/Art/FX/T_SmokePuffs.png] [--frames 4] [--light 25] [--flicker 0.15] [--color 0.55,0.88,1.0]
+```
+- Builds `/Game/Characters/Weapons/FX`: `NS_SwordFrostMist` (35/s translucent freezing vapor puffs from `T_FrostMist`), `NS_SwordFrostCrystals` (55/s additive hoarfrost clusters from `T_FrostCrystals`, random cell with no blending), `NS_SwordFrostGlints` (40/s diamond-dust star flecks), `M_FrostMist`, `M_FrostCrystal`, `M_FrostGlint`, and updates `DA_Sword_02`.
+
 ## Wall decals (blood symbols)
 
 Symbols painted on walls are deferred decals that the loader places, not part of the wall texture. Source:

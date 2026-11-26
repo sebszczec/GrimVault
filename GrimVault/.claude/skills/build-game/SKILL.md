@@ -66,6 +66,13 @@ For asset work (imports, materials, checks), run Python inside the editor withou
   ~60 s for shaders, run `shot showui` in the PIE world, then `quit_editor()`. The PNG lands in
   `Saved/Screenshots/WindowsEditor/` and shows the whole editor window.
 
+## Removing a UPROPERTY
+
+The editor keeps the saved value of a property its class no longer has (unknown property preservation) and writes it
+back on every save, references included. Before deleting a `UPROPERTY` that assets have set, clear it in those assets
+(e.g. `unreal.GrimVaultEditorTools.set_property_text(asset, "Name", "()")` and save), then remove it from the code.
+Otherwise the old value, and anything it points to, stays in the `.uasset`.
+
 ## Logs
 
 `GrimVault/Saved/Logs/GrimVault.log` is from the last editor session; older ones are

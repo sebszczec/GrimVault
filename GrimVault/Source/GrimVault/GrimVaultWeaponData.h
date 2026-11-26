@@ -7,6 +7,7 @@
 #include "GrimVaultWeaponData.generated.h"
 
 class UAnimSequenceBase;
+class UNiagaraSystem;
 class UStaticMesh;
 
 /**
@@ -36,4 +37,25 @@ public:
 	/** Not used yet: there is nothing to hit. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	float Damage = 10.0f;
+
+	/**
+	 * Played at the centre of the mesh for as long as a swing lasts (DA_Sword_01: lightning and sparks,
+	 * DA_Sword_02: frost), in the mesh's space, so they move with the blade. Built by
+	 * .claude/skills/tile-texture/scripts/ue_build_lightning.py and ue_build_frost.py.
+	 * Soft, like the torch's systems: the hero loads the data assets at startup, and anything they pull in then stays
+	 * in memory for good, so the build script could no longer rebuild the effects' materials.
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack Effect")
+	TArray<TSoftObjectPtr<UNiagaraSystem>> AttackEffects;
+
+	/** Candelas of the light the effects give off from the blade; 0 = no light. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack Effect", meta = (ClampMin = "0"))
+	float AttackLightIntensity = 0.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack Effect")
+	FLinearColor AttackLightColor = FLinearColor(0.45f, 0.7f, 1.0f);
+
+	/** 0 = smooth icy shimmer, 1 = sharp electric jitter and flashes. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Attack Effect", meta = (ClampMin = "0", ClampMax = "1"))
+	float AttackLightFlicker = 1.0f;
 };

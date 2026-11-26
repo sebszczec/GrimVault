@@ -11,6 +11,7 @@ class UCameraComponent;
 class UGrimVaultWeaponData;
 class UInputAction;
 class UInputMappingContext;
+class UNiagaraComponent;
 class UPointLightComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
@@ -25,6 +26,7 @@ struct FInputActionValue;
  * It holds a weapon (UGrimVaultWeaponData) in the "weapon_r" socket; 1/2/3 switch between Weapons, the
  * right mouse button plays the weapon's second attack towards the cursor (the others are disabled for now).
  * A right click in the second half of a swing queues the next one; holding the button keeps swinging.
+ * A weapon with AttackEffects (sword 1: lightning, sword 2: frost) plays them on the blade during a swing, with a flickering light.
  */
 UCLASS()
 class GRIMVAULT_API AGrimVaultCharacter : public ACharacter
@@ -37,6 +39,7 @@ public:
 	/** The play camera's fixed world rotation (isometric: 55 degrees down, yaw 45). */
 	static FRotator GetPlayCameraRotation();
 
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void NotifyControllerChanged() override;
 
@@ -64,6 +67,12 @@ private:
 	UFUNCTION()
 	void OnMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
 
+	/** Starts or stops the held weapon's AttackEffects; the light follows them in Tick. */
+	void SetAttackEffects(bool bOn);
+
+	/** Replaces the effect components with the held weapon's AttackEffects, at its mesh centre. */
+	void CreateWeaponEffects();
+
 	void Move(const FInputActionValue& Value);
 	void MoveVertical(const FInputActionValue& Value);
 	void Zoom(const FInputActionValue& Value);
@@ -90,6 +99,14 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Body")
 	TObjectPtr<UStaticMeshComponent> Weapon;
 
+	/** Light of the weapon's attack effects, at the centre of its mesh; off between swings. */
+	UPROPERTY(VisibleAnywhere, Category = "Body")
+	TObjectPtr<UPointLightComponent> WeaponLight;
+
+	/** One per AttackEffects entry of the held weapon, at the centre of its mesh. */
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UNiagaraComponent>> WeaponEffects;
+
 	/** Weapons the hero can switch between with 1, 2, 3... */
 	UPROPERTY(EditAnywhere, Category = "Weapon")
 	TArray<TObjectPtr<UGrimVaultWeaponData>> Weapons;
@@ -115,6 +132,10 @@ private:
 
 	bool bAttacking = false;
 	bool bAttackQueued = false;
+	bool bAttackEffectsOn = false;
+	/** 0..1, eases the weapon light in and out around a swing. */
+	float WeaponLightFade = 0.0f;
+	float WeaponLightTime = 0.0f;
 	FVector QueuedAttackTarget = FVector::ZeroVector;
 	bool bFlying = false;
 	bool bFast = false;

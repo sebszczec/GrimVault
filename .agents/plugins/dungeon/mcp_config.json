@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "dungeon": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/../../../DungeonGenerator/packages/mcp/dist/index.js"],
+      "env": {
+        "DUNGEON_WORKSPACE": "${PLUGIN_ROOT}/../../../DungeonGenerator"
+      }
+    }
+  }
+}

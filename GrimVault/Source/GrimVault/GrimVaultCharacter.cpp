@@ -25,6 +25,8 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
+#include "NiagaraComponent.h"
+#include "NiagaraSystem.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -55,6 +57,11 @@ namespace
 
 	// Fraction of a swing after which another right click is queued instead of dropped.
 	constexpr float AttackBufferStart = 0.5f;
+
+	// The weapon light snaps on with the effect and dies away just after it (fade per second), and reaches ~4.5 m.
+	constexpr float WeaponLightFadeIn = 20.0f;
+	constexpr float WeaponLightFadeOut = 5.0f;
+	constexpr float WeaponLightRadius = 450.0f;
 
 	const FName WeaponSocket(TEXT("weapon_r"));
 	const TCHAR* WeaponAssets[] = {
@@ -143,6 +150,18 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	RimLight->LightingChannels.bChannel1 = true;
 	Body->LightingChannels.bChannel1 = true;
 	Weapon->LightingChannels.bChannel1 = true;
+
+	// Lighting channel 0 reaches the floor, the walls and the hero alike. Shadows from a blade swinging in the
+	// hand would only flicker across the body, so it casts none.
+	WeaponLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("WeaponLight"));
+	WeaponLight->SetupAttachment(Weapon);
+	WeaponLight->SetIntensityUnits(ELightUnits::Candelas);
+	WeaponLight->SetIntensity(0.0f);
+	WeaponLight->SetAttenuationRadius(WeaponLightRadius);
+	WeaponLight->SetCastShadows(false);
+	WeaponLight->SetVolumetricScatteringIntensity(1.0f);
+	WeaponLight->SetIndirectLightingIntensity(0.5f);
+	WeaponLight->SetVisibility(false);
 }
 
 void AGrimVaultCharacter::BeginPlay()
@@ -164,6 +183,84 @@ void AGrimVaultCharacter::EquipWeapon(int32 Index)
 	}
 	CurrentWeapon = Weapons[Index];
 	Weapon->SetStaticMesh(CurrentWeapon->Mesh);
+	CreateWeaponEffects();
+	WeaponLight->SetLightColor(CurrentWeapon->AttackLightColor);
+}
+
+void AGrimVaultCharacter::CreateWeaponEffects()
+{
+	for (UNiagaraComponent* Effect : WeaponEffects)
+	{
+		if (Effect)
+		{
+			Effect->DestroyComponent();
+		}
+	}
+	WeaponEffects.Reset();
+
+	if (!CurrentWeapon)
+	{
+		return;
+	}
+	const FVector Centre = CurrentWeapon->Mesh ? CurrentWeapon->Mesh->GetBoundingBox().GetCenter() : FVector::ZeroVector;
+	for (const TSoftObjectPtr<UNiagaraSystem>& Path : CurrentWeapon->AttackEffects)
+	{
+		UNiagaraSystem* System = Path.LoadSynchronous();
+		if (!System)
+		{
+			continue;
+		}
+		UNiagaraComponent* Effect = NewObject<UNiagaraComponent>(this);
+		Effect->SetupAttachment(Weapon);
+		Effect->SetRelativeLocation(Centre);
+		Effect->SetAsset(System);
+		Effect->SetAutoActivate(false);
+		Effect->SetCastShadow(false);
+		Effect->RegisterComponent();
+		WeaponEffects.Add(Effect);
+	}
+	WeaponLight->SetRelativeLocation(Centre);
+}
+
+void AGrimVaultCharacter::SetAttackEffects(bool bOn)
+{
+	bAttackEffectsOn = bOn;
+	for (UNiagaraComponent* Effect : WeaponEffects)
+	{
+		if (bOn)
+		{
+			Effect->Activate(true);
+		}
+		else
+		{
+			// Particles already out live their last few frames.
+			Effect->Deactivate();
+		}
+	}
+}
+
+void AGrimVaultCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	const float Intensity = CurrentWeapon ? CurrentWeapon->AttackLightIntensity : 0.0f;
+	WeaponLightFade = FMath::FInterpConstantTo(WeaponLightFade, bAttackEffectsOn ? 1.0f : 0.0f, DeltaSeconds,
+		bAttackEffectsOn ? WeaponLightFadeIn : WeaponLightFadeOut);
+	const bool bLit = WeaponLightFade > 0.0f && Intensity > 0.0f;
+	WeaponLight->SetVisibility(bLit);
+	if (!bLit)
+	{
+		return;
+	}
+
+	WeaponLightTime += DeltaSeconds;
+	const float Flicker = CurrentWeapon ? CurrentWeapon->AttackLightFlicker : 1.0f;
+	// Lightning jitters fast with sudden bright flashes; frost breathes with a steady icy shimmer.
+	const float Jitter = FMath::PerlinNoise1D(WeaponLightTime * 40.0f);
+	const float Flash = FMath::Max(0.0f, FMath::PerlinNoise1D(WeaponLightTime * 23.0f + 7.0f) - 0.2f);
+	const float LightningMod = FMath::Max(0.2f, 0.65f + 0.35f * Jitter + Flash);
+	const float SteadyMod = 0.9f + 0.1f * FMath::PerlinNoise1D(WeaponLightTime * 6.0f);
+	WeaponLight->SetIntensity(Intensity * WeaponLightFade * FMath::Lerp(SteadyMod, LightningMod, Flicker));
 }
 
 void AGrimVaultCharacter::Attack(const FVector& Target)
@@ -208,6 +305,10 @@ void AGrimVaultCharacter::Attack(const FVector& Target)
 	AttackMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
 		Anim, FAnimSlotGroup::DefaultSlotName, 0.1f, 0.2f, CurrentWeapon->AttackPlayRate);
 	bAttacking = AttackMontage != nullptr;
+	if (bAttacking)
+	{
+		SetAttackEffects(true);
+	}
 }
 
 void AGrimVaultCharacter::OnMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted)
@@ -215,6 +316,7 @@ void AGrimVaultCharacter::OnMontageBlendingOut(UAnimMontage* Montage, bool bInte
 	if (Montage == AttackMontage)
 	{
 		bAttacking = false;
+		SetAttackEffects(false);
 		if (bAttackQueued)
 		{
 			bAttackQueued = false;
