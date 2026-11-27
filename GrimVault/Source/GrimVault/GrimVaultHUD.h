@@ -46,6 +46,10 @@ private:
 		FVector2D SlotsOrigin = FVector2D::ZeroVector;
 		FVector2D HealthCenter = FVector2D::ZeroVector;
 		FVector2D ManaCenter = FVector2D::ZeroVector;
+		FVector2D LeftChainPos = FVector2D::ZeroVector;
+		FVector2D LeftChainSize = FVector2D::ZeroVector;
+		FVector2D RightChainPos = FVector2D::ZeroVector;
+		FVector2D RightChainSize = FVector2D::ZeroVector;
 	};
 
 	FActionBarLayout ComputeActionBarLayout(float ViewportW, float ViewportH) const;
@@ -93,6 +97,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> OrbGlassOverlayTex;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> DockChainTex;
 
 	TWeakObjectPtr<ADungeonLevelActor> CachedDungeon;
 	/** Dungeon build version the explored cells belong to. */

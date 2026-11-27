@@ -99,15 +99,16 @@ void AGrimVaultHUD::BeginPlay()
 	{
 		ManaOrbMID = UMaterialInstanceDynamic::Create(ManaOrbMaterial, this);
 	}
+	DockChainTex = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Textures/T_UI_DockChain.T_UI_DockChain"));
 }
 
 AGrimVaultHUD::FActionBarLayout AGrimVaultHUD::ComputeActionBarLayout(float ViewportW, float ViewportH) const
 {
 	FActionBarLayout L;
 	L.Scale = FMath::Max(0.5f, ViewportH / 1080.0f);
-	L.OrbSize = 152.0f * L.Scale;
+	L.OrbSize = 144.0f * L.Scale;
 	L.FrameSize = L.OrbSize / OrbApertureRatio;
-	L.SlotSize = 62.0f * L.Scale;
+	L.SlotSize = 60.0f * L.Scale;
 	L.SlotGap = 9.0f * L.Scale;
 
 	const float TotalSlotsW = SkillSlotCount * L.SlotSize + (SkillSlotCount - 1) * L.SlotGap;
@@ -115,12 +116,31 @@ AGrimVaultHUD::FActionBarLayout AGrimVaultHUD::ComputeActionBarLayout(float View
 	L.BarHeight = L.BarWidth * (512.0f / 1408.0f);
 
 	const float CenterX = ViewportW * 0.5f;
-	L.BarPos = FVector2D(CenterX - L.BarWidth * 0.5f, ViewportH - 12.0f * L.Scale - L.BarHeight);
+	L.BarPos = FVector2D(CenterX - L.BarWidth * 0.5f, ViewportH - 8.0f * L.Scale - L.BarHeight);
 	L.SlotsOrigin = FVector2D(CenterX - TotalSlotsW * 0.5f, L.BarPos.Y + L.BarHeight * 0.47f);
 
-	const float OrbCenterY = ViewportH - 10.0f * L.Scale - L.FrameSize * 0.5f;
-	L.HealthCenter = FVector2D(L.BarPos.X - L.OrbSize * 0.62f, OrbCenterY);
-	L.ManaCenter = FVector2D(L.BarPos.X + L.BarWidth + L.OrbSize * 0.66f, OrbCenterY);
+	// Push orbs out toward the bottom corners to keep both isometric combat diagonals clickable,
+	// while clamping on ultrawide displays so they remain in peripheral vision.
+	const float EdgeMargin = L.FrameSize * 0.5f + 16.0f * L.Scale;
+	const float MaxFromBar = 560.0f * L.Scale;
+	const float MinFromBar = L.OrbSize * 0.72f;
+	const float DesiredHealthX = FMath::Clamp(EdgeMargin, L.BarPos.X - MaxFromBar, L.BarPos.X - MinFromBar);
+	const float DesiredManaX = FMath::Clamp(ViewportW - EdgeMargin, L.BarPos.X + L.BarWidth + MinFromBar, L.BarPos.X + L.BarWidth + MaxFromBar);
+	const float OrbCenterY = ViewportH - 8.0f * L.Scale - L.FrameSize * 0.5f;
+	L.HealthCenter = FVector2D(DesiredHealthX, OrbCenterY);
+	L.ManaCenter = FVector2D(DesiredManaX, OrbCenterY);
+
+	const float ChainH = 34.0f * L.Scale;
+	const float ChainY = ViewportH - 76.0f * L.Scale;
+	const float LeftX0 = L.HealthCenter.X + L.OrbSize * 0.30f;
+	const float LeftX1 = L.BarPos.X + 24.0f * L.Scale;
+	L.LeftChainPos = FVector2D(LeftX0, ChainY);
+	L.LeftChainSize = FVector2D(FMath::Max(0.0f, LeftX1 - LeftX0), ChainH);
+
+	const float RightX0 = L.BarPos.X + L.BarWidth - 24.0f * L.Scale;
+	const float RightX1 = L.ManaCenter.X - L.OrbSize * 0.30f;
+	L.RightChainPos = FVector2D(RightX0, ChainY);
+	L.RightChainSize = FVector2D(FMath::Max(0.0f, RightX1 - RightX0), ChainH);
 	return L;
 }
 
@@ -141,7 +161,7 @@ bool AGrimVaultHUD::IsPointOverHUD(const FVector2D& ScreenPos) const
 	}
 
 	const FActionBarLayout L = ComputeActionBarLayout(ViewportSize.X, ViewportSize.Y);
-	const float HitRadius = L.OrbSize * 0.62f;
+	const float HitRadius = L.OrbSize * 0.60f;
 	if (FVector2D::Distance(ScreenPos, L.HealthCenter) <= HitRadius
 		|| FVector2D::Distance(ScreenPos, L.ManaCenter) <= HitRadius)
 	{
@@ -231,6 +251,24 @@ void AGrimVaultHUD::DrawActionBar(float Scale)
 	const FVector2D HalfFrame(L.FrameSize * 0.5f, L.FrameSize * 0.5f);
 	const FVector2D OrbSizeVec(L.OrbSize, L.OrbSize);
 	const FVector2D FrameSizeVec(L.FrameSize, L.FrameSize);
+
+	// 0. Low-profile demonic chain rails behind the orbs and altar bar (click-through in combat)
+	if (DockChainTex && DockChainTex->GetResource())
+	{
+		auto DrawChain = [&](const FVector2D& Pos, const FVector2D& Size)
+		{
+			if (Size.X > 8.0f * L.Scale && Size.Y > 1.0f)
+			{
+				FCanvasTileItem ChainItem(Pos, DockChainTex->GetResource(), Size, FLinearColor::White);
+				ChainItem.UV0 = FVector2D(0.0f, 0.0f);
+				ChainItem.UV1 = FVector2D(Size.X / (Size.Y * 8.0f), 1.0f);
+				ChainItem.BlendMode = SE_BLEND_Translucent;
+				Canvas->DrawItem(ChainItem);
+			}
+		};
+		DrawChain(L.LeftChainPos, L.LeftChainSize);
+		DrawChain(L.RightChainPos, L.RightChainSize);
+	}
 
 	// 1. Left Health Orb + glass overlay + demonic skull/claw frame
 	if (HealthOrbMID)
