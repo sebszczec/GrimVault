@@ -43,8 +43,10 @@ namespace
 	const FRotator CameraRotation(-55.0f, 45.0f, 0.0f);
 	const FRotator OverviewRotation(-85.0f, 45.0f, 0.0f);
 
-	// The knight is drawn at twice its modelled size; the capsule grows with it.
-	constexpr float BodyScale = 2.0f;
+	// The Warlord (170 cm modelled height) is scaled to match the 384 cm capsule and 400 cm cathedral doors.
+	constexpr float BodyScale = 2.15f;
+	constexpr float CapsuleRadius = 84.0f;
+	constexpr float CapsuleHalfHeight = 192.0f;
 
 	// Rim light, in the camera arm's frame (55 degrees down, so +Z leans away from the camera): about 2 m behind the
 	// hero as the camera sees it, 2.5 m up and a little to the right. 800 cd is about 80 lux at that 3.2 m: the armour is dark metal, and only the grazing highlight shows.
@@ -52,8 +54,8 @@ namespace
 	constexpr float RimLightIntensity = 800.0f;
 	const FLinearColor RimLightColor(0.55f, 0.68f, 1.0f);
 
-	// Only the weapon's second attack (the slash) plays for now; the others are disabled.
-	constexpr int32 EnabledAttack = 1;
+	// Only Left_Slash is active for now (index 0 in each weapon's AttackAnims).
+	constexpr int32 EnabledAttack = 0;
 
 	// Fraction of a swing after which another right click is queued instead of dropped.
 	constexpr float AttackBufferStart = 0.5f;
@@ -78,7 +80,7 @@ FRotator AGrimVaultCharacter::GetPlayCameraRotation()
 
 AGrimVaultCharacter::AGrimVaultCharacter()
 {
-	GetCapsuleComponent()->InitCapsuleSize(42.0f * BodyScale, 96.0f * BodyScale);
+	GetCapsuleComponent()->InitCapsuleSize(CapsuleRadius, CapsuleHalfHeight);
 
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationPitch = false;
@@ -93,12 +95,12 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	Movement->MaxFlySpeed = FlySpeed;
 	Movement->BrakingDecelerationFlying = 6000.0f;
 
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> KnightMesh(TEXT("/Game/Characters/Knight/SK_Knight.SK_Knight"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> WarlordMesh(TEXT("/Game/Characters/Warlord/SK_Warlord.SK_Warlord"));
 
-	// The knight stands on the capsule's bottom; the mesh faces +Y, the actor +X.
+	// The hero stands on the capsule's bottom; the mesh faces +Y, the actor +X.
 	USkeletalMeshComponent* Body = GetMesh();
-	Body->SetSkeletalMesh(KnightMesh.Object);
-	Body->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, -96.0f * BodyScale), FRotator(0.0f, -90.0f, 0.0f));
+	Body->SetSkeletalMesh(WarlordMesh.Object);
+	Body->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, -CapsuleHalfHeight), FRotator(0.0f, -90.0f, 0.0f));
 	Body->SetRelativeScale3D(FVector(BodyScale));
 	Body->SetAnimInstanceClass(UGrimVaultHeroAnimInstance::StaticClass());
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -361,6 +363,7 @@ void AGrimVaultCharacter::CreateInput()
 	OverviewAction = MakeAction(EInputActionValueType::Boolean);
 	ReloadAction = MakeAction(EInputActionValueType::Boolean);
 	const FKey WeaponKeys[] = { EKeys::One, EKeys::Two, EKeys::Three };
+	const FKey WeaponNumPadKeys[] = { EKeys::NumPadOne, EKeys::NumPadTwo, EKeys::NumPadThree };
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(WeaponKeys); ++Index)
 	{
 		WeaponActions.Add(MakeAction(EInputActionValueType::Boolean));
@@ -370,6 +373,7 @@ void AGrimVaultCharacter::CreateInput()
 	for (int32 Index = 0; Index < WeaponActions.Num(); ++Index)
 	{
 		InputContext->MapKey(WeaponActions[Index], WeaponKeys[Index]);
+		InputContext->MapKey(WeaponActions[Index], WeaponNumPadKeys[Index]);
 	}
 
 	// Move: X = right, Y = forward. Swizzle turns a key's X value into Y.

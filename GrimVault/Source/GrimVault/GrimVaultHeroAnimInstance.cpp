@@ -21,12 +21,21 @@ namespace
 
 void FGrimVaultLocomotionNode::Update_AnyThread(const FAnimationUpdateContext& Context)
 {
-	if (!Idle || !Walk || !Run)
+	if (!Idle || !Run)
 	{
 		return;
 	}
 	const float DeltaTime = Context.GetDeltaTime();
 	IdleTime = FMath::Fmod(IdleTime + DeltaTime, static_cast<double>(Idle->GetPlayLength()));
+
+	if (!Walk)
+	{
+		MoveWeight = FMath::Clamp(Speed / WalkSpeed, 0.0f, 1.0f);
+		RunAlpha = 1.0f;
+		const float PlayRate = FMath::Clamp(Speed / RunSpeed, 0.5f, 2.0f);
+		Phase = FMath::Frac(Phase + DeltaTime * PlayRate / Run->GetPlayLength());
+		return;
+	}
 
 	// Gait 0 = standing, 1 = walking at WalkSpeed, 2 = running at RunSpeed or faster.
 	const float Gait = Speed <= WalkSpeed
@@ -44,7 +53,7 @@ void FGrimVaultLocomotionNode::Update_AnyThread(const FAnimationUpdateContext& C
 
 void FGrimVaultLocomotionNode::Evaluate_AnyThread(FPoseContext& Output)
 {
-	if (!Idle || !Walk || !Run)
+	if (!Idle || !Run)
 	{
 		Output.ResetToRefPose();
 		return;
@@ -56,12 +65,19 @@ void FGrimVaultLocomotionNode::Evaluate_AnyThread(FPoseContext& Output)
 	}
 
 	FAnimationPoseData OutputData(Output);
-	SamplePose(Walk, Phase * Walk->GetPlayLength(), Output);
-	if (RunAlpha > 0.0f)
+	if (!Walk)
 	{
-		FPoseContext RunPose(Output);
-		SamplePose(Run, Phase * Run->GetPlayLength(), RunPose);
-		FAnimationRuntime::BlendTwoPosesTogetherInPlace(OutputData, FAnimationPoseData(RunPose), 1.0f - RunAlpha);
+		SamplePose(Run, Phase * Run->GetPlayLength(), Output);
+	}
+	else
+	{
+		SamplePose(Walk, Phase * Walk->GetPlayLength(), Output);
+		if (RunAlpha > 0.0f)
+		{
+			FPoseContext RunPose(Output);
+			SamplePose(Run, Phase * Run->GetPlayLength(), RunPose);
+			FAnimationRuntime::BlendTwoPosesTogetherInPlace(OutputData, FAnimationPoseData(RunPose), 1.0f - RunAlpha);
+		}
 	}
 	if (MoveWeight < 1.0f)
 	{
@@ -104,11 +120,10 @@ void FGrimVaultHeroAnimProxy::GetCustomNodes(TArray<FAnimNode_Base*>& OutNodes)
 
 UGrimVaultHeroAnimInstance::UGrimVaultHeroAnimInstance()
 {
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> IdleAnim(TEXT("/Game/Characters/Knight/SK_KnightArmature_Idle.SK_KnightArmature_Idle"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkAnim(TEXT("/Game/Characters/Knight/SK_KnightArmature_Walk.SK_KnightArmature_Walk"));
-	static ConstructorHelpers::FObjectFinder<UAnimSequence> RunAnim(TEXT("/Game/Characters/Knight/SK_KnightArmature_Run.SK_KnightArmature_Run"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> IdleAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Combat_Stance.A_Warlord_Combat_Stance"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> RunAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Running.A_Warlord_Running"));
 	Idle = IdleAnim.Object;
-	Walk = WalkAnim.Object;
+	Walk = nullptr;
 	Run = RunAnim.Object;
 }
 

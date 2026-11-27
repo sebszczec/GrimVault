@@ -22,9 +22,9 @@ struct FInputActionValue;
  * or with WASD; F switches to flying through walls for inspecting the level. Input actions are
  * created in code, so the project needs no input assets.
  *
- * The body is the undead knight SK_Knight at twice its modelled size, animated by UGrimVaultHeroAnimInstance.
+ * The body is the Dragonsteel Warlord SK_Warlord scaled to dungeon proportions, animated by UGrimVaultHeroAnimInstance.
  * It holds a weapon (UGrimVaultWeaponData) in the "weapon_r" socket; 1/2/3 switch between Weapons, the
- * right mouse button plays the weapon's second attack towards the cursor (the others are disabled for now).
+ * right mouse button plays the weapon's enabled attack towards the cursor.
  * A right click in the second half of a swing queues the next one; holding the button keeps swinging.
  * A weapon with AttackEffects (sword 1: lightning, sword 2: frost) plays them on the blade during a swing, with a flickering light.
  */

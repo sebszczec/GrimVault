@@ -22,7 +22,7 @@ struct FGrimVaultLocomotionNode : public FAnimNode_Base
 	const UAnimSequence* Run = nullptr;
 	/** Ground speeds (uu/s) at which the walk and run clips play at rate 1. */
 	float WalkSpeed = 140.0f;
-	float RunSpeed = 420.0f;
+	float RunSpeed = 300.0f;
 	/** Current ground speed, set every frame by the proxy. */
 	float Speed = 0.0f;
 
@@ -81,7 +81,7 @@ public:
 
 	/** Ground speed (uu/s) the run clip was made for. */
 	UPROPERTY(EditAnywhere, Category = "Locomotion")
-	float RunSpeed = 420.0f;
+	float RunSpeed = 300.0f;
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;
