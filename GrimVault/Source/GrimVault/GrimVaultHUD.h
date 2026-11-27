@@ -7,11 +7,14 @@
 #include "GrimVaultHUD.generated.h"
 
 class ADungeonLevelActor;
+class UMaterialInstanceDynamic;
+class UMaterialInterface;
+class UTexture2D;
 
 /**
- * Canvas HUD, no widget assets: an FPS counter in the top-left corner and a minimap in the top-right.
- * The minimap shows only the cells the hero has been near (within RevealRadius), like an automap,
- * and starts over whenever the dungeon is rebuilt (R). The whole level is scaled to fit the panel.
+ * Canvas HUD, no widget assets: FPS counter (top-left), explored minimap (top-right),
+ * and a demonic Diablo-style bottom action dock (Health orb on the left, 5 empty skill slots
+ * in the centre, Mana orb on the right).
  */
 UCLASS()
 class GRIMVAULT_API AGrimVaultHUD : public AHUD
@@ -19,11 +22,37 @@ class GRIMVAULT_API AGrimVaultHUD : public AHUD
 	GENERATED_BODY()
 
 public:
+	AGrimVaultHUD();
+
 	virtual void DrawHUD() override;
 
+	/** True when ScreenPos lies over the bottom action bar, resource orbs, or minimap. */
+	bool IsPointOverHUD(const FVector2D& ScreenPos) const;
+
+protected:
+	virtual void BeginPlay() override;
+
 private:
+	struct FActionBarLayout
+	{
+		float Scale = 1.0f;
+		float OrbSize = 0.0f;
+		float FrameSize = 0.0f;
+		float SlotSize = 0.0f;
+		float SlotGap = 0.0f;
+		float BarWidth = 0.0f;
+		float BarHeight = 0.0f;
+		FVector2D BarPos = FVector2D::ZeroVector;
+		FVector2D SlotsOrigin = FVector2D::ZeroVector;
+		FVector2D HealthCenter = FVector2D::ZeroVector;
+		FVector2D ManaCenter = FVector2D::ZeroVector;
+	};
+
+	FActionBarLayout ComputeActionBarLayout(float ViewportW, float ViewportH) const;
 	void DrawFps(float Scale);
 	void DrawMinimap(float Scale);
+	void DrawActionBar(float Scale);
+	void DrawOrbTooltip(const FVector2D& OrbCenter, float OrbRadius, float Scale, const FString& Label, const FLinearColor& AccentColor);
 	/** Resets the explored cells and re-reads the torch cells after a rebuild. */
 	void ResetMap(const ADungeonLevelActor& Dungeon);
 
@@ -38,6 +67,33 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Minimap", meta = (ClampMin = "0.0"))
 	float Margin = 16.0f;
 
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> HealthOrbMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> ManaOrbMaterial;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> HealthOrbMID;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInstanceDynamic> ManaOrbMID;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> HealthOrbFrameTex;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> ManaOrbFrameTex;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> SkillBarFrameTex;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> SkillSlotEmptyTex;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> OrbGlassOverlayTex;
+
 	TWeakObjectPtr<ADungeonLevelActor> CachedDungeon;
 	/** Dungeon build version the explored cells belong to. */
 	int32 MapVersion = -1;
@@ -46,6 +102,10 @@ private:
 	TSet<FIntPoint> TorchCells;
 	TSet<FIntPoint> StairsCells;
 	TSet<FIntPoint> PitCells;
+
+	/** Smooth trailing drain indicators for HP and Mana orbs (0..1). */
+	float HealthTrail = 1.0f;
+	float ManaTrail = 1.0f;
 
 	/** FPS shown, refreshed a few times a second from the frames counted since the last refresh. */
 	float ShownFps = 0.0f;

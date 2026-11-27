@@ -25,6 +25,13 @@ public:
 	/** Stops following the current path, e.g. when the player uses the keyboard. */
 	void CancelPath();
 
+	/** Debug console helpers to test HUD orb fill levels. */
+	UFUNCTION(Exec)
+	void HeroSetHealth(float Value);
+
+	UFUNCTION(Exec)
+	void HeroSetMana(float Value);
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
@@ -33,6 +40,7 @@ protected:
 private:
 	void OnClickStarted();
 	void OnClickHeld();
+	bool IsCursorOverHUD() const;
 	/** Paths to the point under the cursor. */
 	void MoveToCursor();
 	/** Right button: the hero attacks towards the point under the cursor. */

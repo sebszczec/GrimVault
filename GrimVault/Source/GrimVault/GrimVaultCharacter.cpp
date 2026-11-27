@@ -170,11 +170,33 @@ void AGrimVaultCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
+	Health = MaxHealth;
+	Mana = MaxMana;
 	if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 	{
 		AnimInstance->OnMontageBlendingOut.AddDynamic(this, &AGrimVaultCharacter::OnMontageBlendingOut);
 	}
 	EquipWeapon(0);
+}
+
+void AGrimVaultCharacter::SetHealth(float NewHealth)
+{
+	Health = FMath::Clamp(NewHealth, 0.0f, MaxHealth);
+}
+
+void AGrimVaultCharacter::SetMana(float NewMana)
+{
+	Mana = FMath::Clamp(NewMana, 0.0f, MaxMana);
+}
+
+void AGrimVaultCharacter::ModifyHealth(float Delta)
+{
+	SetHealth(Health + Delta);
+}
+
+void AGrimVaultCharacter::ModifyMana(float Delta)
+{
+	SetMana(Mana + Delta);
 }
 
 void AGrimVaultCharacter::EquipWeapon(int32 Index)

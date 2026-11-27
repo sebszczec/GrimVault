@@ -2,25 +2,41 @@
 
 #include "GrimVaultHUD.h"
 
+#include "Camera/PlayerCameraManager.h"
 #include "CanvasItem.h"
 #include "DungeonLevelActor.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
-#include "GameFramework/PlayerController.h"
-#include "Camera/PlayerCameraManager.h"
-#include "RenderUtils.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
+#include "GrimVaultCharacter.h"
 #include "GrimVaultPit.h"
 #include "GrimVaultStairs.h"
 #include "GrimVaultTorch.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInterface.h"
 #include "Misc/App.h"
+#include "RenderUtils.h"
+#include "TextureResource.h"
+#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
 	/** Bone (#B8A98A) from the Cathedral art bible: frame, hero dot and text. */
 	const FLinearColor Bone = FColor(0xB8, 0xA9, 0x8A);
+	const FLinearColor TarnishedGold = FColor(0x7A, 0x62, 0x30);
+	const FLinearColor HellfireEmber = FColor(0xC0, 0x30, 0x0A);
+	const FLinearColor DriedBlood = FColor(0x5A, 0x0E, 0x0E);
+	const FLinearColor ArcaneBlue = FColor(0x4A, 0x88, 0xE8);
 	const FLinearColor PanelColor(0.0f, 0.0f, 0.0f, 0.55f);
+	const FLinearColor TooltipBg(0.045f, 0.038f, 0.055f, 0.90f);
+
+	/** Matches the inner orb aperture normalized against the 1024 px frame canvas (516 / 1024). */
+	constexpr float OrbApertureRatio = 516.0f / 1024.0f;
+	constexpr int32 SkillSlotCount = 5;
 
 	/** Minimap colour of a tile; transparent for tiles not drawn. */
 	FLinearColor TileColor(FName Tile)
@@ -38,6 +54,116 @@ namespace
 
 	/** Candle Amber (#E89A3C). */
 	const FLinearColor TorchColor = FColor(0xE8, 0x9A, 0x3C);
+
+	void DrawTextureTile(UCanvas* Canvas, UTexture2D* Tex, const FVector2D& Pos, const FVector2D& Size,
+		const FLinearColor& Tint = FLinearColor::White)
+	{
+		if (!Canvas || !Tex || !Tex->GetResource())
+		{
+			return;
+		}
+		FCanvasTileItem Tile(Pos, Tex->GetResource(), Size, Tint);
+		Tile.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Tile);
+	}
+}
+
+AGrimVaultHUD::AGrimVaultHUD()
+{
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> HealthMat(TEXT("/Game/UI/Materials/MI_UI_HealthOrb.MI_UI_HealthOrb"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ManaMat(TEXT("/Game/UI/Materials/MI_UI_ManaOrb.MI_UI_ManaOrb"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> HealthFrame(TEXT("/Game/UI/Textures/T_UI_HealthOrbFrame.T_UI_HealthOrbFrame"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> ManaFrame(TEXT("/Game/UI/Textures/T_UI_ManaOrbFrame.T_UI_ManaOrbFrame"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> BarFrame(TEXT("/Game/UI/Textures/T_UI_SkillBarFrame.T_UI_SkillBarFrame"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> SlotEmpty(TEXT("/Game/UI/Textures/T_UI_SkillSlotEmpty.T_UI_SkillSlotEmpty"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> GlassOverlay(TEXT("/Game/UI/Textures/T_UI_OrbGlassOverlay.T_UI_OrbGlassOverlay"));
+
+	HealthOrbMaterial = HealthMat.Object;
+	ManaOrbMaterial = ManaMat.Object;
+	HealthOrbFrameTex = HealthFrame.Object;
+	ManaOrbFrameTex = ManaFrame.Object;
+	SkillBarFrameTex = BarFrame.Object;
+	SkillSlotEmptyTex = SlotEmpty.Object;
+	OrbGlassOverlayTex = GlassOverlay.Object;
+}
+
+void AGrimVaultHUD::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (HealthOrbMaterial)
+	{
+		HealthOrbMID = UMaterialInstanceDynamic::Create(HealthOrbMaterial, this);
+	}
+	if (ManaOrbMaterial)
+	{
+		ManaOrbMID = UMaterialInstanceDynamic::Create(ManaOrbMaterial, this);
+	}
+}
+
+AGrimVaultHUD::FActionBarLayout AGrimVaultHUD::ComputeActionBarLayout(float ViewportW, float ViewportH) const
+{
+	FActionBarLayout L;
+	L.Scale = FMath::Max(0.5f, ViewportH / 1080.0f);
+	L.OrbSize = 152.0f * L.Scale;
+	L.FrameSize = L.OrbSize / OrbApertureRatio;
+	L.SlotSize = 62.0f * L.Scale;
+	L.SlotGap = 9.0f * L.Scale;
+
+	const float TotalSlotsW = SkillSlotCount * L.SlotSize + (SkillSlotCount - 1) * L.SlotGap;
+	L.BarWidth = TotalSlotsW / 0.72f;
+	L.BarHeight = L.BarWidth * (512.0f / 1408.0f);
+
+	const float CenterX = ViewportW * 0.5f;
+	L.BarPos = FVector2D(CenterX - L.BarWidth * 0.5f, ViewportH - 12.0f * L.Scale - L.BarHeight);
+	L.SlotsOrigin = FVector2D(CenterX - TotalSlotsW * 0.5f, L.BarPos.Y + L.BarHeight * 0.47f);
+
+	const float OrbCenterY = ViewportH - 10.0f * L.Scale - L.FrameSize * 0.5f;
+	L.HealthCenter = FVector2D(L.BarPos.X - L.OrbSize * 0.62f, OrbCenterY);
+	L.ManaCenter = FVector2D(L.BarPos.X + L.BarWidth + L.OrbSize * 0.66f, OrbCenterY);
+	return L;
+}
+
+bool AGrimVaultHUD::IsPointOverHUD(const FVector2D& ScreenPos) const
+{
+	FVector2D ViewportSize(1920.0f, 1080.0f);
+	if (Canvas && Canvas->ClipX > 0.0f && Canvas->ClipY > 0.0f)
+	{
+		ViewportSize = FVector2D(Canvas->ClipX, Canvas->ClipY);
+	}
+	else if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->GetViewportSize(ViewportSize);
+	}
+	if (ViewportSize.X <= 0.0f || ViewportSize.Y <= 0.0f)
+	{
+		return false;
+	}
+
+	const FActionBarLayout L = ComputeActionBarLayout(ViewportSize.X, ViewportSize.Y);
+	const float HitRadius = L.OrbSize * 0.62f;
+	if (FVector2D::Distance(ScreenPos, L.HealthCenter) <= HitRadius
+		|| FVector2D::Distance(ScreenPos, L.ManaCenter) <= HitRadius)
+	{
+		return true;
+	}
+
+	const float BarTopHit = L.BarPos.Y + L.BarHeight * 0.22f;
+	if (ScreenPos.X >= L.BarPos.X && ScreenPos.X <= L.BarPos.X + L.BarWidth
+		&& ScreenPos.Y >= BarTopHit && ScreenPos.Y <= ViewportSize.Y)
+	{
+		return true;
+	}
+
+	const float MinimapSize = MapSize * L.Scale;
+	const float MinimapLeft = ViewportSize.X - Margin * L.Scale - MinimapSize;
+	const float MinimapTop = Margin * L.Scale;
+	if (ScreenPos.X >= MinimapLeft && ScreenPos.X <= MinimapLeft + MinimapSize
+		&& ScreenPos.Y >= MinimapTop && ScreenPos.Y <= MinimapTop + MinimapSize)
+	{
+		return true;
+	}
+	return false;
 }
 
 void AGrimVaultHUD::DrawHUD()
@@ -50,6 +176,150 @@ void AGrimVaultHUD::DrawHUD()
 	const float Scale = Canvas->ClipY / 1080.0f;
 	DrawFps(Scale);
 	DrawMinimap(Scale);
+	DrawActionBar(Scale);
+}
+
+void AGrimVaultHUD::DrawOrbTooltip(const FVector2D& OrbCenter, float OrbRadius, float Scale,
+	const FString& Label, const FLinearColor& AccentColor)
+{
+	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+	if (!Canvas || !Font)
+	{
+		return;
+	}
+	const float TextScale = FMath::Max(0.95f, Scale * 1.0f);
+	float TextW = 0.0f;
+	float TextH = 0.0f;
+	Canvas->TextSize(Font, Label, TextW, TextH, TextScale, TextScale);
+
+	const float PadX = 14.0f * Scale;
+	const float PadY = 7.0f * Scale;
+	const float BoxW = TextW + PadX * 2.0f;
+	const float BoxH = TextH + PadY * 2.0f;
+	const float Left = FMath::Clamp(OrbCenter.X - BoxW * 0.5f, 8.0f * Scale, Canvas->ClipX - BoxW - 8.0f * Scale);
+	const float Top = OrbCenter.Y - OrbRadius - 22.0f * Scale - BoxH;
+	const float Border = FMath::Max(1.0f, 1.5f * Scale);
+
+	DrawRect(TooltipBg, Left, Top, BoxW, BoxH);
+	DrawRect(AccentColor, Left - Border, Top - Border, BoxW + 2.0f * Border, Border);
+	DrawRect(TarnishedGold, Left - Border, Top + BoxH, BoxW + 2.0f * Border, Border);
+	DrawRect(TarnishedGold, Left - Border, Top, Border, BoxH);
+	DrawRect(TarnishedGold, Left + BoxW, Top, Border, BoxH);
+
+	FCanvasTextItem TextItem(FVector2D(Left + PadX, Top + PadY), FText::FromString(Label), Font, Bone);
+	TextItem.Scale = FVector2D(TextScale);
+	TextItem.EnableShadow(FLinearColor::Black);
+	Canvas->DrawItem(TextItem);
+}
+
+void AGrimVaultHUD::DrawActionBar(float Scale)
+{
+	const FActionBarLayout L = ComputeActionBarLayout(Canvas->ClipX, Canvas->ClipY);
+	const AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetOwningPawn());
+	const float HealthPct = Hero ? Hero->GetHealthPercent() : 1.0f;
+	const float ManaPct = Hero ? Hero->GetManaPercent() : 1.0f;
+	const float HealthCur = Hero ? Hero->GetHealth() : 100.0f;
+	const float HealthMax = Hero ? Hero->GetMaxHealth() : 100.0f;
+	const float ManaCur = Hero ? Hero->GetMana() : 100.0f;
+	const float ManaMax = Hero ? Hero->GetMaxMana() : 100.0f;
+
+	const float Delta = static_cast<float>(FApp::GetDeltaTime());
+	HealthTrail = HealthPct > HealthTrail ? HealthPct : FMath::FInterpTo(HealthTrail, HealthPct, Delta, 2.2f);
+	ManaTrail = ManaPct > ManaTrail ? ManaPct : FMath::FInterpTo(ManaTrail, ManaPct, Delta, 2.2f);
+
+	const FVector2D HalfOrb(L.OrbSize * 0.5f, L.OrbSize * 0.5f);
+	const FVector2D HalfFrame(L.FrameSize * 0.5f, L.FrameSize * 0.5f);
+	const FVector2D OrbSizeVec(L.OrbSize, L.OrbSize);
+	const FVector2D FrameSizeVec(L.FrameSize, L.FrameSize);
+
+	// 1. Left Health Orb + glass overlay + demonic skull/claw frame
+	if (HealthOrbMID)
+	{
+		HealthOrbMID->SetScalarParameterValue(TEXT("FillPercent"), HealthPct);
+		HealthOrbMID->SetScalarParameterValue(TEXT("TrailPercent"), HealthTrail);
+		HealthOrbMID->SetScalarParameterValue(TEXT("PulseStrength"), HealthPct < 0.30f ? 1.0f : 0.18f);
+		FCanvasTileItem OrbItem(L.HealthCenter - HalfOrb, HealthOrbMID->GetRenderProxy(), OrbSizeVec);
+		OrbItem.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(OrbItem);
+	}
+	DrawTextureTile(Canvas, OrbGlassOverlayTex, L.HealthCenter - HalfOrb, OrbSizeVec);
+	DrawTextureTile(Canvas, HealthOrbFrameTex, L.HealthCenter - HalfFrame, FrameSizeVec);
+
+	// 2. Right Mana Orb + glass overlay + demonic wraith/rune frame
+	if (ManaOrbMID)
+	{
+		ManaOrbMID->SetScalarParameterValue(TEXT("FillPercent"), ManaPct);
+		ManaOrbMID->SetScalarParameterValue(TEXT("TrailPercent"), ManaTrail);
+		ManaOrbMID->SetScalarParameterValue(TEXT("PulseStrength"), 0.15f);
+		FCanvasTileItem OrbItem(L.ManaCenter - HalfOrb, ManaOrbMID->GetRenderProxy(), OrbSizeVec);
+		OrbItem.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(OrbItem);
+	}
+	DrawTextureTile(Canvas, OrbGlassOverlayTex, L.ManaCenter - HalfOrb, OrbSizeVec);
+	DrawTextureTile(Canvas, ManaOrbFrameTex, L.ManaCenter - HalfFrame, FrameSizeVec);
+
+	// 3. Center desecrated altar bar (overlapping the plain inner bezels of both orbs)
+	DrawTextureTile(Canvas, SkillBarFrameTex, L.BarPos, FVector2D(L.BarWidth, L.BarHeight));
+
+	// Cursor position for slot hover highlight and orb numeric tooltips
+	const APlayerController* Player = GetOwningPlayerController();
+	double MouseX = -10000.0;
+	double MouseY = -10000.0;
+	const bool bHasMouse = Player && Player->GetMousePosition(MouseX, MouseY);
+	const FVector2D MousePos(MouseX, MouseY);
+
+	// 4. Five empty skill slots with key labels "1".."5" (purely visual for now)
+	UFont* SlotFont = GEngine ? GEngine->GetSmallFont() : nullptr;
+	const float KeyScale = FMath::Max(0.85f, L.Scale * 0.95f);
+	const float HoverBorder = FMath::Max(1.0f, 1.5f * L.Scale);
+	for (int32 Index = 0; Index < SkillSlotCount; ++Index)
+	{
+		const FVector2D SlotPos(L.SlotsOrigin.X + Index * (L.SlotSize + L.SlotGap), L.SlotsOrigin.Y);
+		const FVector2D SlotSizeVec(L.SlotSize, L.SlotSize);
+		DrawTextureTile(Canvas, SkillSlotEmptyTex, SlotPos, SlotSizeVec);
+
+		const bool bHovered = bHasMouse
+			&& MousePos.X >= SlotPos.X && MousePos.X <= SlotPos.X + L.SlotSize
+			&& MousePos.Y >= SlotPos.Y && MousePos.Y <= SlotPos.Y + L.SlotSize;
+		if (bHovered)
+		{
+			const FLinearColor GlowRim(HellfireEmber.R, HellfireEmber.G, HellfireEmber.B, 0.75f);
+			DrawRect(GlowRim, SlotPos.X, SlotPos.Y, L.SlotSize, HoverBorder);
+			DrawRect(GlowRim, SlotPos.X, SlotPos.Y + L.SlotSize - HoverBorder, L.SlotSize, HoverBorder);
+			DrawRect(GlowRim, SlotPos.X, SlotPos.Y, HoverBorder, L.SlotSize);
+			DrawRect(GlowRim, SlotPos.X + L.SlotSize - HoverBorder, SlotPos.Y, HoverBorder, L.SlotSize);
+		}
+
+		if (SlotFont)
+		{
+			FCanvasTextItem KeyLabel(
+				FVector2D(SlotPos.X + 6.0f * L.Scale, SlotPos.Y + 4.0f * L.Scale),
+				FText::AsNumber(Index + 1),
+				SlotFont,
+				FLinearColor(Bone.R, Bone.G, Bone.B, 0.85f));
+			KeyLabel.Scale = FVector2D(KeyScale);
+			KeyLabel.EnableShadow(FLinearColor::Black);
+			Canvas->DrawItem(KeyLabel);
+		}
+	}
+
+	// 5. Numeric HP / Mana readout on mouse hover over either orb
+	if (bHasMouse)
+	{
+		const float OrbRadius = L.OrbSize * 0.55f;
+		if (FVector2D::Distance(MousePos, L.HealthCenter) <= OrbRadius)
+		{
+			DrawOrbTooltip(L.HealthCenter, OrbRadius, L.Scale,
+				FString::Printf(TEXT("HP: %d / %d"), FMath::RoundToInt(HealthCur), FMath::RoundToInt(HealthMax)),
+				DriedBlood);
+		}
+		else if (FVector2D::Distance(MousePos, L.ManaCenter) <= OrbRadius)
+		{
+			DrawOrbTooltip(L.ManaCenter, OrbRadius, L.Scale,
+				FString::Printf(TEXT("Mana: %d / %d"), FMath::RoundToInt(ManaCur), FMath::RoundToInt(ManaMax)),
+				ArcaneBlue);
+		}
+	}
 }
 
 void AGrimVaultHUD::DrawFps(float Scale)

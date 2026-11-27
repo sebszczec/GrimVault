@@ -58,6 +58,19 @@ public:
 	/** Holds Weapons[Index] in the right hand. */
 	void EquipWeapon(int32 Index);
 
+	float GetHealth() const { return Health; }
+	float GetMaxHealth() const { return MaxHealth; }
+	float GetHealthPercent() const { return MaxHealth > 0.0f ? FMath::Clamp(Health / MaxHealth, 0.0f, 1.0f) : 0.0f; }
+
+	float GetMana() const { return Mana; }
+	float GetMaxMana() const { return MaxMana; }
+	float GetManaPercent() const { return MaxMana > 0.0f ? FMath::Clamp(Mana / MaxMana, 0.0f, 1.0f) : 0.0f; }
+
+	void SetHealth(float NewHealth);
+	void SetMana(float NewMana);
+	void ModifyHealth(float Delta);
+	void ModifyMana(float Delta);
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -110,6 +123,18 @@ private:
 	/** Weapons the hero can switch between with 1, 2, 3... */
 	UPROPERTY(EditAnywhere, Category = "Weapon")
 	TArray<TObjectPtr<UGrimVaultWeaponData>> Weapons;
+
+	UPROPERTY(EditAnywhere, Category = "Stats", meta = (ClampMin = "1.0"))
+	float MaxHealth = 100.0f;
+
+	UPROPERTY(VisibleAnywhere, Category = "Stats")
+	float Health = 100.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Stats", meta = (ClampMin = "1.0"))
+	float MaxMana = 100.0f;
+
+	UPROPERTY(VisibleAnywhere, Category = "Stats")
+	float Mana = 100.0f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UGrimVaultWeaponData> CurrentWeapon;

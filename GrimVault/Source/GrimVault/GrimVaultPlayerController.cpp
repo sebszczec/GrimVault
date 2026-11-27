@@ -11,6 +11,7 @@
 #include "GrimVaultCharacter.h"
 #include "GrimVaultFireGolem.h"
 #include "GrimVaultGameModeBase.h"
+#include "GrimVaultHUD.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
@@ -121,8 +122,36 @@ void AGrimVaultPlayerController::OnGolemAnim(int32 Index)
 	}
 }
 
+void AGrimVaultPlayerController::HeroSetHealth(float Value)
+{
+	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
+	{
+		Hero->SetHealth(Value);
+	}
+}
+
+void AGrimVaultPlayerController::HeroSetMana(float Value)
+{
+	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
+	{
+		Hero->SetMana(Value);
+	}
+}
+
+bool AGrimVaultPlayerController::IsCursorOverHUD() const
+{
+	const AGrimVaultHUD* GrimHUD = Cast<AGrimVaultHUD>(GetHUD());
+	double MouseX = 0.0;
+	double MouseY = 0.0;
+	return GrimHUD && GetMousePosition(MouseX, MouseY) && GrimHUD->IsPointOverHUD(FVector2D(MouseX, MouseY));
+}
+
 void AGrimVaultPlayerController::OnAttack()
 {
+	if (IsCursorOverHUD())
+	{
+		return;
+	}
 	AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn());
 	FHitResult Hit;
 	if (Hero && GetHitResultUnderCursor(ECC_Visibility, false, Hit))
@@ -133,6 +162,10 @@ void AGrimVaultPlayerController::OnAttack()
 
 void AGrimVaultPlayerController::OnClickStarted()
 {
+	if (IsCursorOverHUD())
+	{
+		return;
+	}
 	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
 	{
 		Hero->ClearQueuedAttack();
@@ -142,6 +175,10 @@ void AGrimVaultPlayerController::OnClickStarted()
 
 void AGrimVaultPlayerController::OnClickHeld()
 {
+	if (IsCursorOverHUD())
+	{
+		return;
+	}
 	if (GetWorld()->GetTimeSeconds() - LastPathTime >= RepathInterval)
 	{
 		MoveToCursor();
