@@ -9,9 +9,12 @@
 #include "Engine/LocalPlayer.h"
 #include "GameFramework/Pawn.h"
 #include "GrimVaultCharacter.h"
+#include "GrimVaultFireGolem.h"
 #include "GrimVaultGameModeBase.h"
 #include "InputAction.h"
+#include "InputActionValue.h"
 #include "InputMappingContext.h"
+#include "InputModifiers.h"
 
 namespace
 {
@@ -47,9 +50,41 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	ClickAction->ValueType = EInputActionValueType::Boolean;
 	AttackAction = NewObject<UInputAction>(this);
 	AttackAction->ValueType = EInputActionValueType::Boolean;
+	GolemMoveAction = NewObject<UInputAction>(this);
+	GolemMoveAction->ValueType = EInputActionValueType::Axis2D;
+
 	InputContext = NewObject<UInputMappingContext>(this);
 	InputContext->MapKey(ClickAction, EKeys::LeftMouseButton);
 	InputContext->MapKey(AttackAction, EKeys::RightMouseButton);
+
+	auto MapArrow = [this](FKey Key, bool bForwardAxis, bool bNegative)
+	{
+		FEnhancedActionKeyMapping& Mapping = InputContext->MapKey(GolemMoveAction, Key);
+		if (bForwardAxis)
+		{
+			Mapping.Modifiers.Add(NewObject<UInputModifierSwizzleAxis>(this));
+		}
+		if (bNegative)
+		{
+			Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(this));
+		}
+	};
+	MapArrow(EKeys::Up, true, false);
+	MapArrow(EKeys::Down, true, true);
+	MapArrow(EKeys::Right, false, false);
+	MapArrow(EKeys::Left, false, true);
+
+	const FKey AnimKeys[] = { EKeys::Nine, EKeys::Eight, EKeys::Seven, EKeys::Six, EKeys::Five };
+	const FKey AnimNumPadKeys[] = { EKeys::NumPadNine, EKeys::NumPadEight, EKeys::NumPadSeven, EKeys::NumPadSix, EKeys::NumPadFive };
+	GolemAnimActions.Reset();
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(AnimKeys); ++Index)
+	{
+		UInputAction* Action = NewObject<UInputAction>(this);
+		Action->ValueType = EInputActionValueType::Boolean;
+		GolemAnimActions.Add(Action);
+		InputContext->MapKey(Action, AnimKeys[Index]);
+		InputContext->MapKey(Action, AnimNumPadKeys[Index]);
+	}
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
@@ -61,6 +96,29 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	Input->BindAction(ClickAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnClickHeld);
 	// Triggered fires every frame while held, so holding the button keeps queueing swings at the cursor.
 	Input->BindAction(AttackAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnAttack);
+	Input->BindAction(GolemMoveAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnGolemMove);
+	for (int32 Index = 0; Index < GolemAnimActions.Num(); ++Index)
+	{
+		Input->BindAction(GolemAnimActions[Index], ETriggerEvent::Started, this, &AGrimVaultPlayerController::OnGolemAnim, Index);
+	}
+}
+
+void AGrimVaultPlayerController::OnGolemMove(const FInputActionValue& Value)
+{
+	const AGrimVaultGameModeBase* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AGrimVaultGameModeBase>() : nullptr;
+	if (AGrimVaultFireGolem* Golem = GameMode ? GameMode->GetFireGolem() : nullptr)
+	{
+		Golem->MoveByInput(Value.Get<FVector2D>());
+	}
+}
+
+void AGrimVaultPlayerController::OnGolemAnim(int32 Index)
+{
+	const AGrimVaultGameModeBase* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AGrimVaultGameModeBase>() : nullptr;
+	if (AGrimVaultFireGolem* Golem = GameMode ? GameMode->GetFireGolem() : nullptr)
+	{
+		Golem->TriggerAnimation(Index);
+	}
 }
 
 void AGrimVaultPlayerController::OnAttack()

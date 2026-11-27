@@ -7,6 +7,7 @@
 #include "GrimVaultGameModeBase.generated.h"
 
 class ADungeonLevelActor;
+class AGrimVaultFireGolem;
 class APlayerStart;
 
 /**
@@ -29,6 +30,7 @@ public:
 	void RebuildDungeon(APawn* Player);
 
 	const ADungeonLevelActor* GetDungeon() const { return Dungeon; }
+	AGrimVaultFireGolem* GetFireGolem() const { return FireGolem; }
 
 	/** The template used, relative to the project folder. */
 	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
@@ -58,6 +60,8 @@ private:
 	void ApplyLighting();
 	/** Where the pawn should stand: the player_start cell, or the grid centre if there is none. */
 	FVector GetStartLocation() const;
+	/** Finds a walkable cell near HeroStart for the FireGolem companion. */
+	FVector GetFireGolemSpawnLocation(const FVector& HeroStart) const;
 	/**
 	 * Moves the dungeon's player_start decal near the start, to the spot where most of it is seen: on walkable floor,
 	 * outside stairs, not hidden by the hero standing at the start, and with nothing (walls, stairs, doors) between it
@@ -71,4 +75,7 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<APlayerStart> Start;
+
+	UPROPERTY()
+	TObjectPtr<AGrimVaultFireGolem> FireGolem;
 };

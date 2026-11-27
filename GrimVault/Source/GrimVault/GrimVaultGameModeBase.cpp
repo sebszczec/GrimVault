@@ -16,6 +16,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "GrimVaultCharacter.h"
+#include "GrimVaultFireGolem.h"
 #include "GrimVaultHUD.h"
 #include "GrimVaultPlayerController.h"
 #include "GrimVaultStairs.h"
@@ -28,6 +29,9 @@ namespace
 {
 	// Height of the pawn's centre above the floor: capsule half height plus a small gap.
 	constexpr float SpawnHeight = 200.0f;
+
+	// Disabled for now while keeping AGrimVaultFireGolem and its assets ready.
+	constexpr bool bSpawnFireGolem = false;
 
 	// Moon in lux, sky light scale, and the manual exposure bias (EV). The blue-tinted moon is dim (about a
 	// quarter of its lux after the tint), so unlit floor reads as dim cold stone, while torches (about 10 lux
@@ -114,6 +118,17 @@ void AGrimVaultGameModeBase::InitGame(const FString& MapName, const FString& Opt
 
 	Start = GetWorld()->SpawnActor<APlayerStart>(GetStartLocation(), FRotator::ZeroRotator, Params);
 	PlaceStartDecal(Start->GetActorLocation());
+
+	if (bSpawnFireGolem)
+	{
+		const FVector GolemLocation = GetFireGolemSpawnLocation(Start->GetActorLocation());
+		FVector ToHero = Start->GetActorLocation() - GolemLocation;
+		ToHero.Z = 0.0;
+		FActorSpawnParameters GolemParams;
+		GolemParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+		FireGolem = GetWorld()->SpawnActor<AGrimVaultFireGolem>(
+			GolemLocation, ToHero.IsNearlyZero() ? FRotator::ZeroRotator : ToHero.Rotation(), GolemParams);
+	}
 }
 
 AActor* AGrimVaultGameModeBase::ChoosePlayerStart_Implementation(AController* Player)
@@ -137,6 +152,25 @@ void AGrimVaultGameModeBase::RebuildDungeon(APawn* Player)
 	if (Player)
 	{
 		Player->TeleportTo(Location, Player->GetActorRotation());
+	}
+
+	if (bSpawnFireGolem)
+	{
+		const FVector GolemLocation = GetFireGolemSpawnLocation(Location);
+		FVector ToHero = Location - GolemLocation;
+		ToHero.Z = 0.0;
+		const FRotator GolemRotation = ToHero.IsNearlyZero() ? FRotator::ZeroRotator : ToHero.Rotation();
+		if (FireGolem)
+		{
+			FireGolem->TeleportTo(GolemLocation, GolemRotation);
+			FireGolem->ResetState();
+		}
+		else
+		{
+			FActorSpawnParameters GolemParams;
+			GolemParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+			FireGolem = GetWorld()->SpawnActor<AGrimVaultFireGolem>(GolemLocation, GolemRotation, GolemParams);
+		}
 	}
 }
 
@@ -164,6 +198,53 @@ FVector AGrimVaultGameModeBase::GetStartLocation() const
 	const FIntPoint Grid = Dungeon ? Dungeon->GetGridSize() : FIntPoint::ZeroValue;
 	const float Cell = Dungeon ? Dungeon->CellSize : CellSize;
 	return FVector(Grid.X * Cell * 0.5f, Grid.Y * Cell * 0.5f, 2000.0f);
+}
+
+FVector AGrimVaultGameModeBase::GetFireGolemSpawnLocation(const FVector& HeroStart) const
+{
+	if (!Dungeon)
+	{
+		return HeroStart + FVector(240.0f, 0.0f, 0.0f);
+	}
+
+	TArray<FBox> Stairs;
+	for (TActorIterator<AGrimVaultStairs> It(GetWorld()); It; ++It)
+	{
+		Stairs.Add(It->GetFootprint());
+	}
+
+	const FIntPoint StartCell = Dungeon->WorldToCell(HeroStart);
+	const FIntPoint Grid = Dungeon->GetGridSize();
+	for (int32 Radius = 1; Radius <= 4; ++Radius)
+	{
+		for (int32 DY = -Radius; DY <= Radius; ++DY)
+		{
+			for (int32 DX = -Radius; DX <= Radius; ++DX)
+			{
+				if (FMath::Max(FMath::Abs(DX), FMath::Abs(DY)) != Radius)
+				{
+					continue;
+				}
+				const FIntPoint Cell = StartCell + FIntPoint(DX, DY);
+				if (Cell.X < 0 || Cell.Y < 0 || Cell.X >= Grid.X || Cell.Y >= Grid.Y || !Dungeon->IsWalkable(Cell))
+				{
+					continue;
+				}
+				const FVector Centre = Dungeon->CellCentre(Cell);
+				if (FVector::Dist2D(Centre, HeroStart) < 220.0)
+				{
+					continue;
+				}
+				if (Stairs.ContainsByPredicate([&Centre](const FBox& Box) { return Box.ExpandBy(20.0).IsInsideXY(Centre); }))
+				{
+					continue;
+				}
+				return Centre + FVector(0.0f, 0.0f, SpawnHeight);
+			}
+		}
+	}
+
+	return HeroStart + FVector(240.0f, 0.0f, 0.0f);
 }
 
 void AGrimVaultGameModeBase::PlaceStartDecal(const FVector& StartLocation) const

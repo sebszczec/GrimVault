@@ -8,6 +8,7 @@
 
 class UInputAction;
 class UInputMappingContext;
+struct FInputActionValue;
 
 /**
  * Diablo-style controls: the mouse cursor is visible, and clicking (or holding) the left button
@@ -36,6 +37,10 @@ private:
 	void MoveToCursor();
 	/** Right button: the hero attacks towards the point under the cursor. */
 	void OnAttack();
+	/** Arrow keys: moves the nearby FireGolem relative to the camera. */
+	void OnGolemMove(const FInputActionValue& Value);
+	/** Number keys 9..5: plays one of the FireGolem's animations. */
+	void OnGolemAnim(int32 Index);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> InputContext;
@@ -45,6 +50,12 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> AttackAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> GolemMoveAction;
+
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<UInputAction>> GolemAnimActions;
 
 	TArray<FVector> Path;
 	int32 PathIndex = 0;
