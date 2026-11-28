@@ -15,7 +15,8 @@ Full Polish design doc: `GrimVault/Docs/enemy_ai.md`.
 | `AGrimVaultEnemy` | Abstract `ACharacter` base: HP, `ApplyDamage`, `Die`, `StartAttack` (dynamic montage on `DefaultSlot`), `OnDied` hook, owns `AIComponent`. |
 | `UGrimVaultEnemyAIComponent` | Shared FSM (`Idle`, `Chasing`, `Attacking`, `Returning`, `Dead`), staggered perception, closed-door-aware LOS, `DungeonPathfinder` A* navigation, local enemy separation, and 3-condition leash. |
 | `UGrimVaultEnemyAnimInstance` | Shared code-only anim proxy: `FGrimVaultLocomotionNode` (`Idle/Walk/Run`) -> `DefaultSlot` -> `FGrimVaultEnemyDeathNode` (smooth blend to `Dead`, holds final frame). |
-| `AGrimVaultFireGolem` | Concrete enemy (`SK_FireGolem`, 400 uu tall, `AttackRange = 450 uu` / 4.5 m using `Zombie_Scream`, fades `GlowLight` over 1.5 s in `OnDied`). |
+| `AGrimVaultFireGolem` | Concrete enemy (`SK_FireGolem`, `MaxHealth = 100`, 400 uu tall, `AttackRange = 450 uu` / 4.5 m using `Zombie_Scream`, `DeathAnim = A_FireGolem_Dead`, fades `GlowLight` over 1.5 s in `OnDied`). |
+| `AGrimVaultHUD::DrawEnemyHealthBars` | Draws floating enemy `Life` bar + `DisplayName` above damaged, hovered, or nearby engaged enemies. |
 | `ADungeonLevelActor::GetMarkerLocations` | Returns world-space centres of level JSON markers (`monster_pack`); `AGrimVaultGameModeBase::SpawnEnemies` spawns 1 enemy per `monster_pack` in `InitGame` and `RebuildDungeon` (`R`). |
 
 ## FSM & Key Rules

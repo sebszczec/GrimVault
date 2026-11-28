@@ -122,6 +122,10 @@ void AGrimVaultEnemy::ApplyDamage(float Amount, AActor* InstigatorActor)
 	}
 
 	Health = FMath::Max(0.0f, Health - Amount);
+	if (const UWorld* World = GetWorld())
+	{
+		LastDamagedTime = World->GetTimeSeconds();
+	}
 	if (Health <= 0.0f)
 	{
 		Die();
@@ -141,6 +145,7 @@ void AGrimVaultEnemy::Die()
 
 	bDead = true;
 	bAttacking = false;
+	UE_LOG(LogTemp, Log, TEXT("%s died (Life reached 0)"), *DisplayName.ToString());
 
 	if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 	{

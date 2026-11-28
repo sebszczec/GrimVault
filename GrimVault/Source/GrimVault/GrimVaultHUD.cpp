@@ -5,6 +5,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "CanvasItem.h"
 #include "DungeonLevelActor.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -13,6 +14,8 @@
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GrimVaultCharacter.h"
+#include "GrimVaultEnemy.h"
+#include "GrimVaultEnemyAIComponent.h"
 #include "GrimVaultPit.h"
 #include "GrimVaultStairs.h"
 #include "GrimVaultTorch.h"
@@ -194,9 +197,97 @@ void AGrimVaultHUD::DrawHUD()
 		return;
 	}
 	const float Scale = Canvas->ClipY / 1080.0f;
+	DrawEnemyHealthBars(Scale);
 	DrawFps(Scale);
 	DrawMinimap(Scale);
 	DrawActionBar(Scale);
+}
+
+void AGrimVaultHUD::DrawEnemyHealthBars(float Scale)
+{
+	UWorld* World = GetWorld();
+	UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
+	if (!World || !Canvas)
+	{
+		return;
+	}
+
+	const APlayerController* Player = GetOwningPlayerController();
+	double MouseX = -10000.0;
+	double MouseY = -10000.0;
+	const bool bHasMouse = Player && Player->GetMousePosition(MouseX, MouseY);
+	const FVector2D MousePos(MouseX, MouseY);
+	const APawn* Hero = GetOwningPawn();
+	const FVector HeroLoc = Hero ? Hero->GetActorLocation() : FVector::ZeroVector;
+
+	const float BarW = 128.0f * Scale;
+	const float BarH = 10.0f * Scale;
+	const float Border = FMath::Max(1.0f, 1.5f * Scale);
+	const float TextScale = FMath::Max(0.85f, Scale * 0.9f);
+	const FLinearColor BarFill(0.75f, 0.12f, 0.08f, 0.95f);
+
+	for (TActorIterator<AGrimVaultEnemy> It(World); It; ++It)
+	{
+		const AGrimVaultEnemy* Enemy = *It;
+		if (!Enemy || Enemy->IsDead())
+		{
+			continue;
+		}
+
+		const float HalfHeight = Enemy->GetCapsuleComponent() ? Enemy->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 195.0f;
+		const FVector BodyProj = Canvas->Project(Enemy->GetActorLocation());
+		const FVector HeadProj = Canvas->Project(Enemy->GetActorLocation() + FVector(0.0, 0.0, HalfHeight + 45.0f));
+		if (HeadProj.Z <= 0.0f || HeadProj.X < -BarW || HeadProj.X > Canvas->ClipX + BarW || HeadProj.Y < 0.0f || HeadProj.Y > Canvas->ClipY)
+		{
+			continue;
+		}
+
+		const bool bDamaged = Enemy->GetHealth() < Enemy->GetMaxHealth();
+		const bool bHovered = bHasMouse && BodyProj.Z > 0.0f
+			&& (FVector2D::Distance(MousePos, FVector2D(BodyProj.X, BodyProj.Y)) <= 110.0f * Scale
+				|| FVector2D::Distance(MousePos, FVector2D(HeadProj.X, HeadProj.Y)) <= 90.0f * Scale);
+		const UGrimVaultEnemyAIComponent* AI = Enemy->GetAIComponent();
+		const bool bEngaged = AI && (AI->GetState() == EGrimVaultEnemyState::Chasing || AI->GetState() == EGrimVaultEnemyState::Attacking)
+			&& Hero && FVector::Dist2D(HeroLoc, Enemy->GetActorLocation()) <= 1200.0;
+
+		if (!bDamaged && !bHovered && !bEngaged)
+		{
+			continue;
+		}
+
+		const float Left = static_cast<float>(HeadProj.X) - BarW * 0.5f;
+		const float Top = static_cast<float>(HeadProj.Y) - BarH;
+		const float FillPct = Enemy->GetHealthPercent();
+
+		DrawRect(TooltipBg, Left, Top, BarW, BarH);
+		if (FillPct > 0.0f)
+		{
+			DrawRect(BarFill, Left, Top, BarW * FillPct, BarH);
+		}
+		DrawRect(TarnishedGold, Left - Border, Top - Border, BarW + 2.0f * Border, Border);
+		DrawRect(TarnishedGold, Left - Border, Top + BarH, BarW + 2.0f * Border, Border);
+		DrawRect(TarnishedGold, Left - Border, Top, Border, BarH);
+		DrawRect(TarnishedGold, Left + BarW, Top, Border, BarH);
+
+		if (Font)
+		{
+			const FString Label = FString::Printf(TEXT("%s  %d / %d"),
+				*Enemy->GetDisplayName().ToString(),
+				FMath::CeilToInt(Enemy->GetHealth()),
+				FMath::RoundToInt(Enemy->GetMaxHealth()));
+			float TextW = 0.0f;
+			float TextH = 0.0f;
+			Canvas->TextSize(Font, Label, TextW, TextH, TextScale, TextScale);
+			FCanvasTextItem TextItem(
+				FVector2D(static_cast<float>(HeadProj.X) - TextW * 0.5f, Top - TextH - 3.0f * Scale),
+				FText::FromString(Label),
+				Font,
+				Bone);
+			TextItem.Scale = FVector2D(TextScale);
+			TextItem.EnableShadow(FLinearColor::Black);
+			Canvas->DrawItem(TextItem);
+		}
+	}
 }
 
 void AGrimVaultHUD::DrawOrbTooltip(const FVector2D& OrbCenter, float OrbRadius, float Scale,

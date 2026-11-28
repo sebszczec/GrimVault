@@ -1,6 +1,8 @@
-# Inteligencja Wrogów (Enemy AI) w GrimVault
+# Mechaniki Wrogów i FireGolema (Life, Walka, Śmierć, AI)
 
-Współdzielony system sztucznej inteligencji, animacji i spawnowania przeciwników w GrimVault, działający w czystym C++ bez NavMesh i bez Animation Blueprints.
+Współdzielony system życia, otrzymywania obrażeń, śmierci, animacji, spawnowania oraz sztucznej inteligencji przeciwników w GrimVault, działający w czystym C++ bez NavMesh i bez Animation Blueprints.
+
+Zobacz też: [Mechaniki Gracza (Hero)](./player_mechanics.md).
 
 ---
 
@@ -8,10 +10,11 @@ Współdzielony system sztucznej inteligencji, animacji i spawnowania przeciwnik
 
 | Plik | Rola |
 |---|---|
-| `AGrimVaultEnemy` ([GrimVaultEnemy.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemy.h), [.cpp](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemy.cpp)) | Abstrakcyjna klasa bazowa wroga (`ACharacter`). Posiada statystyki (`MaxHealth`, `Health`, `WalkSpeed`, `ChaseSpeed`), klipy animacji, obsługuje obrażenia (`ApplyDamage`), ataki (`StartAttack` z dynamicznym montażem) oraz śmierć (`Die` + wirtualny hook `OnDied`). |
+| `AGrimVaultEnemy` ([GrimVaultEnemy.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemy.h), [.cpp](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemy.cpp)) | Abstrakcyjna klasa bazowa wroga (`ACharacter`). Posiada życie (`MaxHealth`, `Health` / Life), prędkości (`WalkSpeed`, `ChaseSpeed`), klipy animacji, obsługuje obrażenia (`ApplyDamage`), ataki (`StartAttack` z dynamicznym montażem) oraz śmierć (`Die` + wirtualny hook `OnDied`). |
 | `UGrimVaultEnemyAIComponent` ([GrimVaultEnemyAIComponent.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemyAIComponent.h), [.cpp](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemyAIComponent.cpp)) | **Współdzielony „mózg” wrogów**. Zarządza maszyną stanów (`Idle`, `Chasing`, `Attacking`, `Returning`, `Dead`), percepcją gracza, linią wzroku przez drzwi, ścieżkowaniem A* (`DungeonPathfinder`), lokalną separacją między wrogami oraz logiką rezygnacji z pościgu (leash). |
 | `UGrimVaultEnemyAnimInstance` ([GrimVaultEnemyAnimInstance.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemyAnimInstance.h), [.cpp](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemyAnimInstance.cpp)) | Współdzielony graf animacji w C++ (`FGrimVaultEnemyAnimProxy`): `FGrimVaultLocomotionNode` (`Idle ↔ Walk ↔ Run` normalizowane przez skalę mesha) → `DefaultSlot` (montaże ataku) → `FGrimVaultEnemyDeathNode` (płynne przejście do `Dead` i zatrzymanie na ostatniej klatce). |
-| `AGrimVaultFireGolem` ([GrimVaultFireGolem.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultFireGolem.h), [.cpp](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultFireGolem.cpp)) | Pierwsza konkretna implementacja wroga (`SK_FireGolem`, 400 uu wysokości, pomarańczowa poświata `GlowLight` wygaszana po śmierci). |
+| `AGrimVaultFireGolem` ([GrimVaultFireGolem.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultFireGolem.h), [.cpp](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultFireGolem.cpp)) | Konkretna implementacja wroga (`SK_FireGolem`, `Life = 100`, 400 uu wysokości, pomarańczowa poświata `GlowLight` wygaszana po śmierci). |
+| `AGrimVaultHUD::DrawEnemyHealthBars` ([GrimVaultHUD.cpp](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultHUD.cpp)) | Rysuje pasek życia (`Life`) i nazwę nad wrogiem, gdy wróg jest ranny, wskazany kursorem lub walczy w pobliżu gracza. |
 | `ADungeonLevelActor::GetMarkerLocations` ([DungeonLevelActor.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Plugins/DungeonLoader/Source/DungeonLoader/Public/DungeonLevelActor.h)) | Udostępnia pozycje wszystkich markerów z `.level.json` (np. `monster_pack`), z których `AGrimVaultGameModeBase::SpawnEnemies` tworzy po 1 wrogu na punkt spawnu. |
 
 ---
@@ -68,9 +71,14 @@ Po powrocie w promień `ArriveDistance` (`60 uu`) od `HomeLocation`, wróg obrac
 - `AGrimVaultEnemy::StartAttack` zatrzymuje ruch, obraca postać w stronę celu i odtwarza `AttackAnim` jako dynamiczny montaż na slocie `DefaultSlot`.
 - Po zakończeniu montażu (`OnMontageBlendingOut`) ustawiany jest cooldown `AttackCooldown` (`1.0 s`) i `NotifyAttackFinished` decyduje o kontynuacji pościgu albo powrocie.
 
-### Śmierć (`Dead`)
-- `AGrimVaultEnemy::Die()` zatrzymuje montaż ataku, włącza `SetDead(true)` w `UGrimVaultEnemyAnimInstance` (płynne przejście `0.15 s` do `DeathAnim` i zatrzymanie na ostatniej klatce), **najpierw wyłącza ruch** (`StopMovementImmediately()` + `DisableMovement()`), a dopiero potem ustawia kolizję kapsuły na `NoCollision` (dzięki czemu zwłoki zostają na podłodze, ale nie blokują gracza ani drzwi).
-- `AIComponent->NotifyDied()` wyłącza tick AI, a `OnDied()` pozwala klasie pochodnej wygasić efekty (w `AGrimVaultFireGolem` płynnie gaśnie `GlowLight` w ciągu `1.5 s`).
+### Życie (`Life`), obrażenia i śmierć (`Dead`)
+- Każdy wróg ma `MaxHealth` i bieżące `Health` (`Life`), inicjalizowane w `BeginPlay()` na `MaxHealth`.
+- **Pasek życia w HUD (`AGrimVaultHUD::DrawEnemyHealthBars`):** nad głową wroga wyświetla się pasek `Life` wraz z nazwą i licznikiem (`HP / MaxHP`), gdy wróg odniósł obrażenia, jest wskazany kursorem myszy lub walczy w zasięgu `1200 uu` od gracza.
+- **Otrzymywanie obrażeń (`ApplyDamage`):** cios gracza (PPM) lub komenda debugowa odejmuje `Amount` od `Health`. Jeśli wróg żyje, natychmiast przechodzi do pościgu (`NotifyDamaged`); gdy `Health <= 0`, wywołuje `Die()`.
+- **Śmierć (`Die()`):**
+  1. Zatrzymuje bieżący montaż ataku i włącza `SetDead(true)` w `UGrimVaultEnemyAnimInstance` — płynne przejście (`0.15 s`) do `DeathAnim` (dla FireGolema `A_FireGolem_Dead`) i zatrzymanie pozy na ostatniej klatce.
+  2. **Najpierw wyłącza ruch** (`StopMovementImmediately()` + `DisableMovement()`), a dopiero potem ustawia kolizję kapsuły na `NoCollision` (dzięki czemu zwłoki zostają na podłodze, ale nie blokują gracza ani drzwi).
+  3. `AIComponent->NotifyDied()` wyłącza tick AI, a `OnDied()` wygasza efekty dodatkowe (w `AGrimVaultFireGolem` płynnie gaśnie `GlowLight` w ciągu `1.5 s`).
 
 ---
 
@@ -78,6 +86,7 @@ Po powrocie w promień `ArriveDistance` (`60 uu`) od `HomeLocation`, wróg obrac
 
 | Parametr | Wartość |
 |---|---|
+| Nazwa / Life | `DisplayName = "Fire Golem"`, `MaxHealth = 100.0f` (4 ciosy gracza po `25` obrażeń) |
 | Mesh | `/Game/Characters/FireGolem/SK_FireGolem` (skala `400 / 170 ≈ 2.353`, rotacja `-90°` yaw) |
 | Kapsuła | Promień `84 uu`, połowa wysokości `195 uu` |
 | Animacje | `A_FireGolem_Idle`, `A_FireGolem_Walking`, `A_FireGolem_Running`, `A_FireGolem_Zombie_Scream`, `A_FireGolem_Dead` |

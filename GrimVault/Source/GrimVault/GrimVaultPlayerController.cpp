@@ -142,6 +142,14 @@ void AGrimVaultPlayerController::HeroSetMana(float Value)
 	}
 }
 
+void AGrimVaultPlayerController::HeroSetDamage(float Value)
+{
+	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
+	{
+		Hero->SetBaseDamage(Value);
+	}
+}
+
 bool AGrimVaultPlayerController::IsCursorOverHUD() const
 {
 	const AGrimVaultHUD* GrimHUD = Cast<AGrimVaultHUD>(GetHUD());

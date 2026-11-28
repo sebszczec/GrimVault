@@ -74,11 +74,17 @@ public:
 	void ModifyHealth(float Delta);
 	void ModifyMana(float Delta);
 
+	float GetBaseDamage() const { return BaseDamage; }
+	float GetDamage() const;
+	void SetBaseDamage(float NewBaseDamage);
+	float GetAttackReach() const { return AttackReach; }
+
 protected:
 	virtual void BeginPlay() override;
 
 private:
 	void CreateInput();
+	void PerformAttackHit();
 
 	UFUNCTION()
 	void OnMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
@@ -139,6 +145,20 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Stats")
 	float Mana = 100.0f;
 
+	UPROPERTY(EditAnywhere, Category = "Stats", meta = (ClampMin = "0.0"))
+	float BaseDamage = 15.0f;
+
+	/** Melee swing reach (center-to-center, in uu) and cleave half-angle (degrees). */
+	UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "50.0"))
+	float AttackReach = 340.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "10.0", ClampMax = "180.0"))
+	float AttackArcHalfAngle = 70.0f;
+
+	/** Normalized montage progress (0..1) when the melee strike connects. */
+	UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "0.05", ClampMax = "0.95"))
+	float AttackHitFraction = 0.35f;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UGrimVaultWeaponData> CurrentWeapon;
 
@@ -159,6 +179,7 @@ private:
 	TObjectPtr<UAnimMontage> AttackMontage;
 
 	bool bAttacking = false;
+	bool bAttackHitApplied = false;
 	bool bAttackQueued = false;
 	bool bAttackEffectsOn = false;
 	/** 0..1, eases the weapon light in and out around a swing. */

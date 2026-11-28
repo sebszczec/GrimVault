@@ -53,6 +53,7 @@ private:
 	};
 
 	FActionBarLayout ComputeActionBarLayout(float ViewportW, float ViewportH) const;
+	void DrawEnemyHealthBars(float Scale);
 	void DrawFps(float Scale);
 	void DrawMinimap(float Scale);
 	void DrawActionBar(float Scale);

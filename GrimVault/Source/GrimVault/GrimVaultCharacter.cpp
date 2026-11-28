@@ -16,8 +16,11 @@
 #include "Engine/LocalPlayer.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "GrimVaultDoor.h"
+#include "GrimVaultEnemy.h"
 #include "GrimVaultGameModeBase.h"
 #include "GrimVaultHeroAnimInstance.h"
 #include "GrimVaultPlayerController.h"
@@ -199,6 +202,16 @@ void AGrimVaultCharacter::ModifyMana(float Delta)
 	SetMana(Mana + Delta);
 }
 
+float AGrimVaultCharacter::GetDamage() const
+{
+	return BaseDamage + (CurrentWeapon ? CurrentWeapon->Damage : 0.0f);
+}
+
+void AGrimVaultCharacter::SetBaseDamage(float NewBaseDamage)
+{
+	BaseDamage = FMath::Max(0.0f, NewBaseDamage);
+}
+
 void AGrimVaultCharacter::EquipWeapon(int32 Index)
 {
 	if (!Weapons.IsValidIndex(Index) || !Weapons[Index] || bAttacking)
@@ -267,6 +280,17 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	if (bAttacking && !bAttackHitApplied && AttackMontage)
+	{
+		UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+		const float Length = AttackMontage->GetPlayLength();
+		if (AnimInstance && Length > 0.0f && (AnimInstance->Montage_GetPosition(AttackMontage) / Length) >= AttackHitFraction)
+		{
+			bAttackHitApplied = true;
+			PerformAttackHit();
+		}
+	}
+
 	const float Intensity = CurrentWeapon ? CurrentWeapon->AttackLightIntensity : 0.0f;
 	WeaponLightFade = FMath::FInterpConstantTo(WeaponLightFade, bAttackEffectsOn ? 1.0f : 0.0f, DeltaSeconds,
 		bAttackEffectsOn ? WeaponLightFadeIn : WeaponLightFadeOut);
@@ -329,9 +353,80 @@ void AGrimVaultCharacter::Attack(const FVector& Target)
 	AttackMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
 		Anim, FAnimSlotGroup::DefaultSlotName, 0.1f, 0.2f, CurrentWeapon->AttackPlayRate);
 	bAttacking = AttackMontage != nullptr;
+	bAttackHitApplied = false;
 	if (bAttacking)
 	{
 		SetAttackEffects(true);
+	}
+}
+
+void AGrimVaultCharacter::PerformAttackHit()
+{
+	UWorld* World = GetWorld();
+	const float Damage = GetDamage();
+	if (!World || Damage <= 0.0f)
+	{
+		return;
+	}
+
+	const FVector HeroLoc = GetActorLocation();
+	const FVector Forward2D = GetActorForwardVector().GetSafeNormal2D();
+	const double CosHalfArc = FMath::Cos(FMath::DegreesToRadians(AttackArcHalfAngle));
+	const FVector TraceStart = HeroLoc + FVector(0.0, 0.0, 40.0);
+
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(HeroAttackHit), false);
+	for (TActorIterator<APawn> It(World); It; ++It)
+	{
+		Query.AddIgnoredActor(*It);
+	}
+
+	for (TActorIterator<AGrimVaultEnemy> It(World); It; ++It)
+	{
+		AGrimVaultEnemy* Enemy = *It;
+		if (!Enemy || Enemy->IsDead())
+		{
+			continue;
+		}
+
+		FVector ToEnemy = Enemy->GetActorLocation() - HeroLoc;
+		ToEnemy.Z = 0.0;
+		const double Dist = ToEnemy.Size();
+		const float EnemyRadius = Enemy->GetCapsuleComponent() ? Enemy->GetCapsuleComponent()->GetScaledCapsuleRadius() : 84.0f;
+		const double EffectiveReach = AttackReach + FMath::Max(0.0, static_cast<double>(EnemyRadius) - 84.0);
+		if (Dist > EffectiveReach)
+		{
+			continue;
+		}
+		if (Dist > 190.0 && FVector::DotProduct(Forward2D, ToEnemy / Dist) < CosHalfArc)
+		{
+			continue;
+		}
+
+		const FVector TraceEnd = Enemy->GetActorLocation() + FVector(0.0, 0.0, 40.0);
+		const FVector TraceDir = TraceEnd - TraceStart;
+		bool bBlocked = false;
+		for (TActorIterator<AGrimVaultDoor> DoorIt(World); DoorIt; ++DoorIt)
+		{
+			if (DoorIt->IsClosed() && FMath::LineBoxIntersection(DoorIt->GetDoorwayBox(), TraceStart, TraceEnd, TraceDir))
+			{
+				bBlocked = true;
+				break;
+			}
+		}
+		if (bBlocked)
+		{
+			continue;
+		}
+
+		FHitResult Hit;
+		if (World->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_Visibility, Query))
+		{
+			continue;
+		}
+
+		Enemy->ApplyDamage(Damage, this);
+		UE_LOG(LogTemp, Log, TEXT("Hero hit %s for %.1f damage (Life: %.1f / %.1f)"),
+			*Enemy->GetDisplayName().ToString(), Damage, Enemy->GetHealth(), Enemy->GetMaxHealth());
 	}
 }
 
@@ -339,6 +434,11 @@ void AGrimVaultCharacter::OnMontageBlendingOut(UAnimMontage* Montage, bool bInte
 {
 	if (Montage == AttackMontage)
 	{
+		if (!bInterrupted && !bAttackHitApplied)
+		{
+			bAttackHitApplied = true;
+			PerformAttackHit();
+		}
 		bAttacking = false;
 		SetAttackEffects(false);
 		if (bAttackQueued)

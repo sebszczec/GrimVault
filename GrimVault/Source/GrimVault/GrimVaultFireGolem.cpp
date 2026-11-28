@@ -64,6 +64,7 @@ AGrimVaultFireGolem::AGrimVaultFireGolem()
 	AttackAnim = AttackObj.Succeeded() ? AttackObj.Object : nullptr;
 	DeathAnim = DeadObj.Succeeded() ? DeadObj.Object : nullptr;
 
+	DisplayName = FText::FromString(TEXT("Fire Golem"));
 	MaxHealth = 100.0f;
 	WalkSpeed = GolemWalkSpeed;
 	ChaseSpeed = GolemChaseSpeed;

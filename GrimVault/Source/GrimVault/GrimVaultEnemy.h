@@ -40,6 +40,9 @@ public:
 	bool IsAttacking() const { return bAttacking; }
 	float GetHealth() const { return Health; }
 	float GetMaxHealth() const { return MaxHealth; }
+	float GetHealthPercent() const { return MaxHealth > 0.0f ? FMath::Clamp(Health / MaxHealth, 0.0f, 1.0f) : 0.0f; }
+	const FText& GetDisplayName() const { return DisplayName; }
+	double GetLastDamagedTime() const { return LastDamagedTime; }
 	float GetWalkSpeed() const { return WalkSpeed; }
 	float GetChaseSpeed() const { return ChaseSpeed; }
 	UGrimVaultEnemyAIComponent* GetAIComponent() const { return AIComponent; }
@@ -51,6 +54,9 @@ protected:
 
 	UPROPERTY(VisibleAnywhere, Category = "AI")
 	TObjectPtr<UGrimVaultEnemyAIComponent> AIComponent;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy")
+	FText DisplayName = FText::FromString(TEXT("Enemy"));
 
 	UPROPERTY(EditAnywhere, Category = "Enemy", meta = (ClampMin = "1.0"))
 	float MaxHealth = 100.0f;
@@ -98,4 +104,5 @@ private:
 
 	bool bDead = false;
 	bool bAttacking = false;
+	double LastDamagedTime = -1000.0;
 };

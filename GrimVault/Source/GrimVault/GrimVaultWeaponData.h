@@ -34,7 +34,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon", meta = (ClampMin = "0.1"))
 	float AttackPlayRate = 2.0f;
 
-	/** Not used yet: there is nothing to hit. */
+	/** Bonus damage added to the hero's BaseDamage on a melee hit. */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	float Damage = 10.0f;
 

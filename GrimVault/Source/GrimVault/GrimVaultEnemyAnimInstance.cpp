@@ -40,7 +40,15 @@ void FGrimVaultEnemyDeathNode::Update_AnyThread(const FAnimationUpdateContext& C
 	}
 
 	DeathAlpha = FMath::Min(1.0f, DeathAlpha + Delta / FMath::Max(BlendTime, 0.01f));
-	DeadTime = DeadAnim ? FMath::Min(DeadTime + static_cast<double>(Delta), static_cast<double>(DeadAnim->GetPlayLength())) : 0.0;
+	if (DeadAnim)
+	{
+		const double MaxDeadTime = FMath::Max(0.0, static_cast<double>(DeadAnim->GetPlayLength()) - 0.001);
+		DeadTime = FMath::Min(DeadTime + static_cast<double>(Delta), MaxDeadTime);
+	}
+	else
+	{
+		DeadTime = 0.0;
+	}
 	if (DeathAlpha < 1.0f)
 	{
 		Source.Update(Context);
