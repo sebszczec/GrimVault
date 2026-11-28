@@ -1,7 +1,7 @@
 # Grimvault — Workspace Notes for Antigravity
 
 This repository contains two subprojects:
-- `GrimVault/` — Unreal Engine 5.8 game (skills: `build-game`, `character`, `tile-texture`)
+- `GrimVault/` — Unreal Engine 5.8 game (skills: `build-game`, `character`, `enemy-ai`, `tile-texture`)
 - `DungeonGenerator/` — TypeScript/Tauri level generator & UE plugin (skills: `design-level`, `verify-project`). When working under `DungeonGenerator/` from the repository root, also read `DungeonGenerator/CLAUDE.md`.
 
 ## Running Shared Claude Code Skills from Antigravity (Windows)

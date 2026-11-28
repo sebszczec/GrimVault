@@ -16,6 +16,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "GrimVaultCharacter.h"
+#include "GrimVaultEnemy.h"
 #include "GrimVaultFireGolem.h"
 #include "GrimVaultHUD.h"
 #include "GrimVaultPlayerController.h"
@@ -29,9 +30,6 @@ namespace
 {
 	// Height of the pawn's centre above the floor: capsule half height plus a small gap.
 	constexpr float SpawnHeight = 200.0f;
-
-	// Disabled for now while keeping AGrimVaultFireGolem and its assets ready.
-	constexpr bool bSpawnFireGolem = false;
 
 	// Moon in lux, sky light scale, and the manual exposure bias (EV). The blue-tinted moon is dim (about a
 	// quarter of its lux after the tint), so unlit floor reads as dim cold stone, while torches (about 10 lux
@@ -65,6 +63,7 @@ AGrimVaultGameModeBase::AGrimVaultGameModeBase()
 	DefaultPawnClass = AGrimVaultCharacter::StaticClass();
 	PlayerControllerClass = AGrimVaultPlayerController::StaticClass();
 	HUDClass = AGrimVaultHUD::StaticClass();
+	DefaultEnemyClass = AGrimVaultFireGolem::StaticClass();
 }
 
 void AGrimVaultGameModeBase::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
@@ -118,17 +117,7 @@ void AGrimVaultGameModeBase::InitGame(const FString& MapName, const FString& Opt
 
 	Start = GetWorld()->SpawnActor<APlayerStart>(GetStartLocation(), FRotator::ZeroRotator, Params);
 	PlaceStartDecal(Start->GetActorLocation());
-
-	if (bSpawnFireGolem)
-	{
-		const FVector GolemLocation = GetFireGolemSpawnLocation(Start->GetActorLocation());
-		FVector ToHero = Start->GetActorLocation() - GolemLocation;
-		ToHero.Z = 0.0;
-		FActorSpawnParameters GolemParams;
-		GolemParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-		FireGolem = GetWorld()->SpawnActor<AGrimVaultFireGolem>(
-			GolemLocation, ToHero.IsNearlyZero() ? FRotator::ZeroRotator : ToHero.Rotation(), GolemParams);
-	}
+	SpawnEnemies();
 }
 
 AActor* AGrimVaultGameModeBase::ChoosePlayerStart_Implementation(AController* Player)
@@ -142,6 +131,7 @@ void AGrimVaultGameModeBase::RebuildDungeon(APawn* Player)
 	{
 		return;
 	}
+	ClearEnemies();
 	Dungeon->Rebuild();
 	const FVector Location = GetStartLocation();
 	PlaceStartDecal(Location);
@@ -153,25 +143,7 @@ void AGrimVaultGameModeBase::RebuildDungeon(APawn* Player)
 	{
 		Player->TeleportTo(Location, Player->GetActorRotation());
 	}
-
-	if (bSpawnFireGolem)
-	{
-		const FVector GolemLocation = GetFireGolemSpawnLocation(Location);
-		FVector ToHero = Location - GolemLocation;
-		ToHero.Z = 0.0;
-		const FRotator GolemRotation = ToHero.IsNearlyZero() ? FRotator::ZeroRotator : ToHero.Rotation();
-		if (FireGolem)
-		{
-			FireGolem->TeleportTo(GolemLocation, GolemRotation);
-			FireGolem->ResetState();
-		}
-		else
-		{
-			FActorSpawnParameters GolemParams;
-			GolemParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
-			FireGolem = GetWorld()->SpawnActor<AGrimVaultFireGolem>(GolemLocation, GolemRotation, GolemParams);
-		}
-	}
+	SpawnEnemies();
 }
 
 FVector AGrimVaultGameModeBase::GetStartLocation() const
@@ -200,51 +172,77 @@ FVector AGrimVaultGameModeBase::GetStartLocation() const
 	return FVector(Grid.X * Cell * 0.5f, Grid.Y * Cell * 0.5f, 2000.0f);
 }
 
-FVector AGrimVaultGameModeBase::GetFireGolemSpawnLocation(const FVector& HeroStart) const
+void AGrimVaultGameModeBase::ClearEnemies()
 {
-	if (!Dungeon)
+	for (AGrimVaultEnemy* Enemy : SpawnedEnemies)
 	{
-		return HeroStart + FVector(240.0f, 0.0f, 0.0f);
-	}
-
-	TArray<FBox> Stairs;
-	for (TActorIterator<AGrimVaultStairs> It(GetWorld()); It; ++It)
-	{
-		Stairs.Add(It->GetFootprint());
-	}
-
-	const FIntPoint StartCell = Dungeon->WorldToCell(HeroStart);
-	const FIntPoint Grid = Dungeon->GetGridSize();
-	for (int32 Radius = 1; Radius <= 4; ++Radius)
-	{
-		for (int32 DY = -Radius; DY <= Radius; ++DY)
+		if (IsValid(Enemy))
 		{
-			for (int32 DX = -Radius; DX <= Radius; ++DX)
+			Enemy->Destroy();
+		}
+	}
+	SpawnedEnemies.Reset();
+
+	if (UWorld* World = GetWorld())
+	{
+		TArray<AGrimVaultEnemy*> Remaining;
+		for (TActorIterator<AGrimVaultEnemy> It(World); It; ++It)
+		{
+			Remaining.Add(*It);
+		}
+		for (AGrimVaultEnemy* Enemy : Remaining)
+		{
+			if (IsValid(Enemy))
 			{
-				if (FMath::Max(FMath::Abs(DX), FMath::Abs(DY)) != Radius)
-				{
-					continue;
-				}
-				const FIntPoint Cell = StartCell + FIntPoint(DX, DY);
-				if (Cell.X < 0 || Cell.Y < 0 || Cell.X >= Grid.X || Cell.Y >= Grid.Y || !Dungeon->IsWalkable(Cell))
-				{
-					continue;
-				}
-				const FVector Centre = Dungeon->CellCentre(Cell);
-				if (FVector::Dist2D(Centre, HeroStart) < 220.0)
-				{
-					continue;
-				}
-				if (Stairs.ContainsByPredicate([&Centre](const FBox& Box) { return Box.ExpandBy(20.0).IsInsideXY(Centre); }))
-				{
-					continue;
-				}
-				return Centre + FVector(0.0f, 0.0f, SpawnHeight);
+				Enemy->Destroy();
 			}
 		}
 	}
+}
 
-	return HeroStart + FVector(240.0f, 0.0f, 0.0f);
+void AGrimVaultGameModeBase::SpawnEnemies()
+{
+	UWorld* World = GetWorld();
+	if (!World || !Dungeon || !DefaultEnemyClass)
+	{
+		return;
+	}
+
+	const TArray<FVector> Spawns = Dungeon->GetMarkerLocations(TEXT("monster_pack"));
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+
+	for (const FVector& Point : Spawns)
+	{
+		const FIntPoint SpawnCell = Dungeon->WorldToCell(Point);
+		FVector OpenDirection = FVector::ZeroVector;
+		for (int32 DY = -2; DY <= 2; ++DY)
+		{
+			for (int32 DX = -2; DX <= 2; ++DX)
+			{
+				if (DX == 0 && DY == 0)
+				{
+					continue;
+				}
+				const FIntPoint Neighbor = SpawnCell + FIntPoint(DX, DY);
+				if (Dungeon->IsWalkable(Neighbor))
+				{
+					OpenDirection += Dungeon->CellCentre(Neighbor) - Point;
+				}
+			}
+		}
+		OpenDirection.Z = 0.0;
+		const FRotator SpawnRotation = OpenDirection.IsNearlyZero() ? FRotator::ZeroRotator : OpenDirection.Rotation();
+		const FVector SpawnLocation = Point + FVector(0.0f, 0.0f, SpawnHeight);
+
+		if (AGrimVaultEnemy* Enemy = World->SpawnActor<AGrimVaultEnemy>(DefaultEnemyClass, SpawnLocation, SpawnRotation, SpawnParams))
+		{
+			Enemy->InitializeAtSpawn(SpawnLocation, SpawnRotation, Dungeon);
+			SpawnedEnemies.Add(Enemy);
+		}
+	}
+
+	UE_LOG(LogTemp, Log, TEXT("Spawned %d enemies on monster_pack markers"), SpawnedEnemies.Num());
 }
 
 void AGrimVaultGameModeBase::PlaceStartDecal(const FVector& StartLocation) const

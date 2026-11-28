@@ -69,6 +69,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	bool HasPlayerStart() const { return bHasPlayerStart; }
 
+	/** World-space centres (floor height) of all markers with the given kind (e.g. "monster_pack"), as of the last Rebuild. */
+	UFUNCTION(BlueprintPure, Category = "Dungeon")
+	TArray<FVector> GetMarkerLocations(FName Kind) const;
+
 	/** The player_start "decal" from the last Rebuild, or null. The game may move it, e.g. to where it really spawns the player. */
 	UFUNCTION(BlueprintPure, Category = "Dungeon")
 	UDecalComponent* GetPlayerStartDecal() const { return PlayerStartDecal; }
@@ -206,6 +210,7 @@ private:
 
 	FVector PlayerStartLocation = FVector::ZeroVector;
 	bool bHasPlayerStart = false;
+	TMultiMap<FName, FVector> MarkerLocations;
 	FIntPoint GridSize = FIntPoint::ZeroValue;
 	int32 BuildVersion = 0;
 };

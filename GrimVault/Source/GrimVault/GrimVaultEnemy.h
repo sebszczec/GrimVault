@@ -1,0 +1,101 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "GrimVaultEnemy.generated.h"
+
+class ADungeonLevelActor;
+class UAnimMontage;
+class UAnimSequence;
+class UGrimVaultEnemyAIComponent;
+
+/**
+ * Shared base class for all GrimVault enemies.
+ * Owns stats, shared UGrimVaultEnemyAIComponent intelligence, UGrimVaultEnemyAnimInstance setup,
+ * dynamic attack montage lifecycle, damage intake, and death cleanup.
+ */
+UCLASS(Abstract)
+class GRIMVAULT_API AGrimVaultEnemy : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	AGrimVaultEnemy();
+
+	/** Initializes spawn home transform and dungeon grid reference for AI navigation. */
+	void InitializeAtSpawn(const FVector& SpawnLocation, const FRotator& SpawnRotation, const ADungeonLevelActor* Dungeon);
+
+	/** Turns toward Target, stops movement, and plays AttackAnim as a dynamic montage. */
+	virtual void StartAttack(AActor* Target);
+
+	/** Applies damage, provokes AI if still alive, and triggers Die() at 0 HP. */
+	virtual void ApplyDamage(float Amount, AActor* InstigatorActor = nullptr);
+
+	/** Plays DeathAnim, disables movement & capsule collision, and stops AI. */
+	virtual void Die();
+
+	bool IsDead() const { return bDead; }
+	bool IsAttacking() const { return bAttacking; }
+	float GetHealth() const { return Health; }
+	float GetMaxHealth() const { return MaxHealth; }
+	float GetWalkSpeed() const { return WalkSpeed; }
+	float GetChaseSpeed() const { return ChaseSpeed; }
+	UGrimVaultEnemyAIComponent* GetAIComponent() const { return AIComponent; }
+
+protected:
+	virtual void BeginPlay() override;
+	/** Hook for subclasses (e.g. fading lights or effects on death). */
+	virtual void OnDied() {}
+
+	UPROPERTY(VisibleAnywhere, Category = "AI")
+	TObjectPtr<UGrimVaultEnemyAIComponent> AIComponent;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy", meta = (ClampMin = "1.0"))
+	float MaxHealth = 100.0f;
+
+	UPROPERTY(VisibleAnywhere, Category = "Enemy")
+	float Health = 100.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy", meta = (ClampMin = "1.0"))
+	float WalkSpeed = 280.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Enemy", meta = (ClampMin = "1.0"))
+	float ChaseSpeed = 520.0f;
+
+	/** Unscaled locomotion clip speeds (world speed divided by mesh scale). */
+	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "1.0"))
+	float AnimWalkSpeed = 120.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "1.0"))
+	float AnimRunSpeed = 220.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Animation", meta = (ClampMin = "0.1"))
+	float AttackPlayRate = 1.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimSequence> IdleAnim;
+
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimSequence> WalkAnim;
+
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimSequence> RunAnim;
+
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimSequence> AttackAnim;
+
+	UPROPERTY(EditAnywhere, Category = "Animation")
+	TObjectPtr<UAnimSequence> DeathAnim;
+
+private:
+	UFUNCTION()
+	void OnAttackMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveAttackMontage;
+
+	bool bDead = false;
+	bool bAttacking = false;
+};

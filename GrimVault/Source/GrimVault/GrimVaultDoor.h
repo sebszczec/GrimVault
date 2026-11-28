@@ -28,6 +28,12 @@ public:
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** True when the door leaves are mostly closed (blocks AI line of sight). */
+	bool IsClosed() const { return OpenAmount < 0.25f; }
+
+	/** World-space bounding box of the closed doorway leaves (for AI line-of-sight checks). */
+	FBox GetDoorwayBox() const;
+
 protected:
 	virtual void BeginPlay() override;
 

@@ -3,18 +3,18 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Character.h"
+#include "GrimVaultEnemy.h"
 #include "GrimVaultFireGolem.generated.h"
 
-class UAnimSequence;
 class UPointLightComponent;
 
 /**
- * Molten Stone Guardian (FireGolem) companion/test character imported from Meshy (UE5 Mannequin).
- * Spawned near the player, moved with arrow keys, and its 5 animations are triggered with keys 9..5.
+ * Molten Stone Guardian (FireGolem) enemy built on the shared AGrimVaultEnemy / UGrimVaultEnemyAIComponent framework.
+ * Waits in Idle at monster_pack spawns, chases the player using DungeonPathfinder, attacks with Zombie_Scream
+ * at 2 m (200 uu), gives up chase and walks back home on leash, and holds its Dead pose while fading its glow.
  */
 UCLASS()
-class GRIMVAULT_API AGrimVaultFireGolem : public ACharacter
+class GRIMVAULT_API AGrimVaultFireGolem : public AGrimVaultEnemy
 {
 	GENERATED_BODY()
 
@@ -23,40 +23,12 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** Moves the golem relative to the isometric play camera (arrow keys). */
-	void MoveByInput(const FVector2D& ScreenAxis);
-
-	/**
-	 * Plays one of the 5 imported animations (0=Idle [9], 1=Walking [8], 2=Running [7],
-	 * 3=Zombie_Scream [6], 4=Dead [5]).
-	 */
-	void TriggerAnimation(int32 Index);
-
-	/** Returns to Idle and clears movement/manual animation locks (e.g. on dungeon rebuild). */
-	void ResetState();
-
 protected:
-	virtual void BeginPlay() override;
+	virtual void OnDied() override;
 
 private:
-	enum class EAnimMode : uint8
-	{
-		Auto,
-		ManualLoop,
-		ManualOnceReturnToIdle,
-		ManualOnceHold
-	};
-
-	void PlayClip(int32 Index, bool bLoop, bool bForceRestart = false);
-
 	UPROPERTY(VisibleAnywhere, Category = "Body")
 	TObjectPtr<UPointLightComponent> GlowLight;
 
-	UPROPERTY(EditAnywhere, Category = "Animation")
-	TArray<TObjectPtr<UAnimSequence>> Animations;
-
-	EAnimMode AnimMode = EAnimMode::Auto;
-	bool bPreferRunWhileMoving = false;
-	int32 CurrentClipIndex = INDEX_NONE;
-	bool bCurrentLoop = false;
+	float GlowFadeSpeed = 30.0f;
 };

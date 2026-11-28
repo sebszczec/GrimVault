@@ -7,15 +7,16 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
+#include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GrimVaultCharacter.h"
-#include "GrimVaultFireGolem.h"
+#include "GrimVaultEnemy.h"
+#include "GrimVaultEnemyAIComponent.h"
 #include "GrimVaultGameModeBase.h"
 #include "GrimVaultHUD.h"
 #include "InputAction.h"
 #include "InputActionValue.h"
 #include "InputMappingContext.h"
-#include "InputModifiers.h"
 
 namespace
 {
@@ -51,41 +52,10 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	ClickAction->ValueType = EInputActionValueType::Boolean;
 	AttackAction = NewObject<UInputAction>(this);
 	AttackAction->ValueType = EInputActionValueType::Boolean;
-	GolemMoveAction = NewObject<UInputAction>(this);
-	GolemMoveAction->ValueType = EInputActionValueType::Axis2D;
 
 	InputContext = NewObject<UInputMappingContext>(this);
 	InputContext->MapKey(ClickAction, EKeys::LeftMouseButton);
 	InputContext->MapKey(AttackAction, EKeys::RightMouseButton);
-
-	auto MapArrow = [this](FKey Key, bool bForwardAxis, bool bNegative)
-	{
-		FEnhancedActionKeyMapping& Mapping = InputContext->MapKey(GolemMoveAction, Key);
-		if (bForwardAxis)
-		{
-			Mapping.Modifiers.Add(NewObject<UInputModifierSwizzleAxis>(this));
-		}
-		if (bNegative)
-		{
-			Mapping.Modifiers.Add(NewObject<UInputModifierNegate>(this));
-		}
-	};
-	MapArrow(EKeys::Up, true, false);
-	MapArrow(EKeys::Down, true, true);
-	MapArrow(EKeys::Right, false, false);
-	MapArrow(EKeys::Left, false, true);
-
-	const FKey AnimKeys[] = { EKeys::Nine, EKeys::Eight, EKeys::Seven, EKeys::Six, EKeys::Five };
-	const FKey AnimNumPadKeys[] = { EKeys::NumPadNine, EKeys::NumPadEight, EKeys::NumPadSeven, EKeys::NumPadSix, EKeys::NumPadFive };
-	GolemAnimActions.Reset();
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(AnimKeys); ++Index)
-	{
-		UInputAction* Action = NewObject<UInputAction>(this);
-		Action->ValueType = EInputActionValueType::Boolean;
-		GolemAnimActions.Add(Action);
-		InputContext->MapKey(Action, AnimKeys[Index]);
-		InputContext->MapKey(Action, AnimNumPadKeys[Index]);
-	}
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
@@ -97,28 +67,62 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	Input->BindAction(ClickAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnClickHeld);
 	// Triggered fires every frame while held, so holding the button keeps queueing swings at the cursor.
 	Input->BindAction(AttackAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnAttack);
-	Input->BindAction(GolemMoveAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnGolemMove);
-	for (int32 Index = 0; Index < GolemAnimActions.Num(); ++Index)
+}
+
+void AGrimVaultPlayerController::ToggleEnemyAIDebug()
+{
+	UGrimVaultEnemyAIComponent::SetDebugDrawEnabled(!UGrimVaultEnemyAIComponent::IsDebugDrawEnabled());
+}
+
+void AGrimVaultPlayerController::DamageNearestEnemy(float Amount)
+{
+	UWorld* World = GetWorld();
+	APawn* Hero = GetPawn();
+	if (!World || !Hero)
 	{
-		Input->BindAction(GolemAnimActions[Index], ETriggerEvent::Started, this, &AGrimVaultPlayerController::OnGolemAnim, Index);
+		return;
+	}
+
+	AGrimVaultEnemy* Nearest = nullptr;
+	double BestDistSq = TNumericLimits<double>::Max();
+	const FVector HeroLoc = Hero->GetActorLocation();
+	for (TActorIterator<AGrimVaultEnemy> It(World); It; ++It)
+	{
+		if (It->IsDead())
+		{
+			continue;
+		}
+		const double DistSq = FVector::DistSquared2D(HeroLoc, It->GetActorLocation());
+		if (DistSq < BestDistSq)
+		{
+			BestDistSq = DistSq;
+			Nearest = *It;
+		}
+	}
+	if (Nearest)
+	{
+		Nearest->ApplyDamage(Amount, Hero);
 	}
 }
 
-void AGrimVaultPlayerController::OnGolemMove(const FInputActionValue& Value)
+void AGrimVaultPlayerController::KillNearestEnemy()
 {
-	const AGrimVaultGameModeBase* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AGrimVaultGameModeBase>() : nullptr;
-	if (AGrimVaultFireGolem* Golem = GameMode ? GameMode->GetFireGolem() : nullptr)
-	{
-		Golem->MoveByInput(Value.Get<FVector2D>());
-	}
+	DamageNearestEnemy(100000.0f);
 }
 
-void AGrimVaultPlayerController::OnGolemAnim(int32 Index)
+void AGrimVaultPlayerController::KillAllEnemies()
 {
-	const AGrimVaultGameModeBase* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<AGrimVaultGameModeBase>() : nullptr;
-	if (AGrimVaultFireGolem* Golem = GameMode ? GameMode->GetFireGolem() : nullptr)
+	UWorld* World = GetWorld();
+	if (!World)
 	{
-		Golem->TriggerAnimation(Index);
+		return;
+	}
+	for (TActorIterator<AGrimVaultEnemy> It(World); It; ++It)
+	{
+		if (!It->IsDead())
+		{
+			It->Die();
+		}
 	}
 }
 

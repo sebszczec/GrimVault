@@ -106,6 +106,7 @@ void ADungeonLevelActor::Rebuild()
 	++BuildVersion;
 	ClearComponents();
 	bHasPlayerStart = false;
+	MarkerLocations.Reset();
 	GridSize = FIntPoint::ZeroValue;
 	Tiles.Empty();
 
@@ -316,13 +317,15 @@ void ADungeonLevelActor::Rebuild()
 			// Markers sit in the centre of their cell, in actor space.
 			const FVector Location(((*Marker)->GetIntegerField(TEXT("x")) + 0.5) * CellSize,
 				((*Marker)->GetIntegerField(TEXT("y")) + 0.5) * CellSize, 0.0);
+			const FVector WorldLocation = GetActorTransform().TransformPosition(Location);
+			MarkerLocations.Add(FName(*Kind), WorldLocation);
 
 			const FMeshEntry* Entry = Mapping.Find(Kind);
 			UDecalComponent* Decal = Entry && Entry->Decal.IsSet() ? AddFloorDecal(Kind, Entry->Decal.GetValue(), Location) : nullptr;
 			if (Kind == TEXT("player_start"))
 			{
 				PlayerStartDecal = Decal;
-				PlayerStartLocation = GetActorTransform().TransformPosition(Location);
+				PlayerStartLocation = WorldLocation;
 				bHasPlayerStart = true;
 				continue;
 			}
@@ -796,4 +799,11 @@ FIntPoint ADungeonLevelActor::WorldToCell(const FVector& WorldLocation) const
 FVector ADungeonLevelActor::CellCentre(FIntPoint Cell) const
 {
 	return GetActorTransform().TransformPosition(FVector((Cell.X + 0.5) * CellSize, (Cell.Y + 0.5) * CellSize, 0.0));
+}
+
+TArray<FVector> ADungeonLevelActor::GetMarkerLocations(FName Kind) const
+{
+	TArray<FVector> OutLocations;
+	MarkerLocations.MultiFind(Kind, OutLocations, true);
+	return OutLocations;
 }

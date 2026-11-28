@@ -32,6 +32,19 @@ public:
 	UFUNCTION(Exec)
 	void HeroSetMana(float Value);
 
+	/** Debug console helpers for testing shared enemy AI and animations. */
+	UFUNCTION(Exec)
+	void ToggleEnemyAIDebug();
+
+	UFUNCTION(Exec)
+	void DamageNearestEnemy(float Amount = 25.0f);
+
+	UFUNCTION(Exec)
+	void KillNearestEnemy();
+
+	UFUNCTION(Exec)
+	void KillAllEnemies();
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
@@ -45,10 +58,6 @@ private:
 	void MoveToCursor();
 	/** Right button: the hero attacks towards the point under the cursor. */
 	void OnAttack();
-	/** Arrow keys: moves the nearby FireGolem relative to the camera. */
-	void OnGolemMove(const FInputActionValue& Value);
-	/** Number keys 9..5: plays one of the FireGolem's animations. */
-	void OnGolemAnim(int32 Index);
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> InputContext;
@@ -58,12 +67,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> AttackAction;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> GolemMoveAction;
-
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UInputAction>> GolemAnimActions;
 
 	TArray<FVector> Path;
 	int32 PathIndex = 0;

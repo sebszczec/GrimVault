@@ -7,7 +7,7 @@
 #include "GrimVaultGameModeBase.generated.h"
 
 class ADungeonLevelActor;
-class AGrimVaultFireGolem;
+class AGrimVaultEnemy;
 class APlayerStart;
 
 /**
@@ -30,7 +30,11 @@ public:
 	void RebuildDungeon(APawn* Player);
 
 	const ADungeonLevelActor* GetDungeon() const { return Dungeon; }
-	AGrimVaultFireGolem* GetFireGolem() const { return FireGolem; }
+	const TArray<TObjectPtr<AGrimVaultEnemy>>& GetEnemies() const { return SpawnedEnemies; }
+
+	/** Enemy class spawned at each monster_pack marker (1 per marker). */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemies")
+	TSubclassOf<AGrimVaultEnemy> DefaultEnemyClass;
 
 	/** The template used, relative to the project folder. */
 	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
@@ -60,8 +64,10 @@ private:
 	void ApplyLighting();
 	/** Where the pawn should stand: the player_start cell, or the grid centre if there is none. */
 	FVector GetStartLocation() const;
-	/** Finds a walkable cell near HeroStart for the FireGolem companion. */
-	FVector GetFireGolemSpawnLocation(const FVector& HeroStart) const;
+	/** Spawns one enemy per monster_pack marker on the current dungeon level. */
+	void SpawnEnemies();
+	/** Destroys all spawned enemies before a dungeon rebuild. */
+	void ClearEnemies();
 	/**
 	 * Moves the dungeon's player_start decal near the start, to the spot where most of it is seen: on walkable floor,
 	 * outside stairs, not hidden by the hero standing at the start, and with nothing (walls, stairs, doors) between it
@@ -76,6 +82,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<APlayerStart> Start;
 
-	UPROPERTY()
-	TObjectPtr<AGrimVaultFireGolem> FireGolem;
+	UPROPERTY(Transient)
+	TArray<TObjectPtr<AGrimVaultEnemy>> SpawnedEnemies;
 };

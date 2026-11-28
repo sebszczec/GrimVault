@@ -1,0 +1,109 @@
+# Inteligencja Wrogów (Enemy AI) w GrimVault
+
+Współdzielony system sztucznej inteligencji, animacji i spawnowania przeciwników w GrimVault, działający w czystym C++ bez NavMesh i bez Animation Blueprints.
+
+---
+
+## 1. Architektura systemu
+
+| Plik | Rola |
+|---|---|
+| `AGrimVaultEnemy` ([GrimVaultEnemy.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemy.h), [.cpp](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemy.cpp)) | Abstrakcyjna klasa bazowa wroga (`ACharacter`). Posiada statystyki (`MaxHealth`, `Health`, `WalkSpeed`, `ChaseSpeed`), klipy animacji, obsługuje obrażenia (`ApplyDamage`), ataki (`StartAttack` z dynamicznym montażem) oraz śmierć (`Die` + wirtualny hook `OnDied`). |
+| `UGrimVaultEnemyAIComponent` ([GrimVaultEnemyAIComponent.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemyAIComponent.h), [.cpp](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemyAIComponent.cpp)) | **Współdzielony „mózg” wrogów**. Zarządza maszyną stanów (`Idle`, `Chasing`, `Attacking`, `Returning`, `Dead`), percepcją gracza, linią wzroku przez drzwi, ścieżkowaniem A* (`DungeonPathfinder`), lokalną separacją między wrogami oraz logiką rezygnacji z pościgu (leash). |
+| `UGrimVaultEnemyAnimInstance` ([GrimVaultEnemyAnimInstance.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemyAnimInstance.h), [.cpp](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultEnemyAnimInstance.cpp)) | Współdzielony graf animacji w C++ (`FGrimVaultEnemyAnimProxy`): `FGrimVaultLocomotionNode` (`Idle ↔ Walk ↔ Run` normalizowane przez skalę mesha) → `DefaultSlot` (montaże ataku) → `FGrimVaultEnemyDeathNode` (płynne przejście do `Dead` i zatrzymanie na ostatniej klatce). |
+| `AGrimVaultFireGolem` ([GrimVaultFireGolem.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultFireGolem.h), [.cpp](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Source/GrimVault/GrimVaultFireGolem.cpp)) | Pierwsza konkretna implementacja wroga (`SK_FireGolem`, 400 uu wysokości, pomarańczowa poświata `GlowLight` wygaszana po śmierci). |
+| `ADungeonLevelActor::GetMarkerLocations` ([DungeonLevelActor.h](file:///C:/Users/sebsz/source/repos/Grimvault/GrimVault/Plugins/DungeonLoader/Source/DungeonLoader/Public/DungeonLevelActor.h)) | Udostępnia pozycje wszystkich markerów z `.level.json` (np. `monster_pack`), z których `AGrimVaultGameModeBase::SpawnEnemies` tworzy po 1 wrogu na punkt spawnu. |
+
+---
+
+## 2. Maszyna stanów (`EGrimVaultEnemyState`)
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle : Spawn na monster_pack
+    Idle --> Chasing : Wykryto gracza (Wzrok + LOS / Bliskość / Obrażenia)
+    Chasing --> Attacking : Dystans <= AttackRange (200 uu) + LOS + brak cooldownu
+    Attacking --> Chasing : Koniec montażu ataku i gracz w zasięgu
+    Attacking --> Returning : Gracz uciekł, lata (F) lub nie żyje
+    Chasing --> Returning : Leash (dystans > LoseAggroRadius LUB od spawnu > MaxLeashDistance LUB brak LOS > LoseSightDuration)
+    Returning --> Idle : Dotarcie do HomeLocation
+    Returning --> Chasing : Ponowne wykrycie po ReturnReaggroGrace (gdy brak HardLeash)
+    Idle --> Dead : HP <= 0
+    Chasing --> Dead : HP <= 0
+    Attacking --> Dead : HP <= 0
+    Returning --> Dead : HP <= 0
+```
+
+---
+
+## 3. Szczegóły działania inteligencji (AI)
+
+### Wykrywanie gracza (`Idle` / `Returning`)
+- Percepcja uruchamia się co `PerceptionInterval` (`0.15 s`), z losowym przesunięciem fazowym w `BeginPlay`, aby wrogowie nie wykonywali śladów w tej samej klatce.
+- Gracz w trybie latania (`F` / `IsFlying()`) lub martwy (`!IsAlive()`) jest całkowicie ignorowany.
+- **Wzrok (`AggroRadius = 1400 uu` = 14 m / 7 kafelków):** dystans 2D `<= AggroRadius` i czysta linia wzroku (`HasLineOfSight`).
+  - Ponieważ skrzydła drzwi `AGrimVaultDoor` mają wyłączoną kolizję (`NoCollision`), `IsBlockedByClosedDoor` sprawdza przecięcie odcinka wzroku z `Door->GetDoorwayBox()` dla każdych drzwi z `Door->IsClosed()`. Dzięki temu **wrogowie nie widzą gracza przez zamknięte drzwi**.
+  - `LineTraceSingleByChannel` na kanale `ECC_Visibility` na wysokości `EyeHeightOffset` (`+60 uu`, poniżej nadproża drzwi 400 uu), z ignorowaniem aktorów `APawn`.
+- **Bliskość (`ProximityAggroRadius = 350 uu` = 3.5 m):** jeśli gracz podejdzie bardzo blisko np. za rogiem, brak zamkniętych drzwi i krótka ścieżka w `DungeonPathfinder` (`<= 1.8 × ProximityAggroRadius`) aktywują pościg.
+- **Prowokacja obrażeniami:** wywołanie `ApplyDamage` natychmiast przełącza żywego wroga w `Chasing` (chyba że trwa twardy powrót `bHardLeash`).
+
+### Pościg (`Chasing`) i nawigacja
+- Wróg porusza się z prędkością `ChaseSpeed` (`520 uu/s` dla FireGolema — wolniej niż chód bohatera `600 uu/s` i sprint `1400 uu/s`, więc gracz zawsze może uciec).
+- Nawigacja opiera się na `DungeonPathfinder::FindPath` (A* na siatce kafelków omijające ściany i schody/zapadnię `AGrimVaultPit`), odświeżana co `RepathInterval` (`0.3 s`) lub gdy cel przesunie się o `> 150 uu`.
+- **Separacja między wrogami:** w promieniu `SeparationRadius` (`200 uu`) żywi przeciwnicy odpychają się delikatnie z wagą `SeparationWeight` (`0.6`), żeby nie nakładać się w drzwiach i korytarzach.
+- Ponieważ `AGrimVaultDoor` reaguje na dowolnego `APawn`, ścigający wróg sam otwiera drzwi na swojej drodze.
+
+### Rezygnacja z pościgu (Leash) i powrót (`Returning`)
+Pościg zostaje przerwany i wróg przechodzi do `Returning` (pieszo z prędkością `WalkSpeed = 280 uu/s`), gdy zajdzie którykolwiek z warunków:
+1. **Ucieczka na dystans (`LoseAggroRadius = 2200 uu` = 22 m):** histereza względem `AggroRadius` (`1400 uu`) zapobiega migotaniu stanów.
+2. **Oddalenie od spawnu (`MaxLeashDistance = 2600 uu` = 26 m):** włącza flagę `bHardLeash`, która blokuje ponowne aggro do czasu powrotu w okolice punktu macierzystego (`<= 45% × MaxLeashDistance`).
+3. **Utrata wzroku (`LoseSightDuration = 4.0 s`):** po stracie LOS wróg biegnie jeszcze do ostatniej znanej pozycji gracza (`LastKnownTargetLocation`). Jeśli tam dotrze i nie zobaczy gracza albo miną `4.0 s` bez kontaktu wzrokowego — rezygnuje i wraca do `HomeLocation`.
+
+Po powrocie w promień `ArriveDistance` (`60 uu`) od `HomeLocation`, wróg obraca się do wyjściowej rotacji `HomeRotation` i wraca do `Idle`.
+
+### Atak (`Attacking`)
+- Wyzwalany w `Chasing`, gdy `bHasLOS == true`, `Dist2D <= AttackRange` (`200 uu` = 2 m środek–środek) oraz `AttackCooldownRemaining <= 0`.
+- `AGrimVaultEnemy::StartAttack` zatrzymuje ruch, obraca postać w stronę celu i odtwarza `AttackAnim` jako dynamiczny montaż na slocie `DefaultSlot`.
+- Po zakończeniu montażu (`OnMontageBlendingOut`) ustawiany jest cooldown `AttackCooldown` (`1.0 s`) i `NotifyAttackFinished` decyduje o kontynuacji pościgu albo powrocie.
+
+### Śmierć (`Dead`)
+- `AGrimVaultEnemy::Die()` zatrzymuje montaż ataku, włącza `SetDead(true)` w `UGrimVaultEnemyAnimInstance` (płynne przejście `0.15 s` do `DeathAnim` i zatrzymanie na ostatniej klatce), **najpierw wyłącza ruch** (`StopMovementImmediately()` + `DisableMovement()`), a dopiero potem ustawia kolizję kapsuły na `NoCollision` (dzięki czemu zwłoki zostają na podłodze, ale nie blokują gracza ani drzwi).
+- `AIComponent->NotifyDied()` wyłącza tick AI, a `OnDied()` pozwala klasie pochodnej wygasić efekty (w `AGrimVaultFireGolem` płynnie gaśnie `GlowLight` w ciągu `1.5 s`).
+
+---
+
+## 4. Konfiguracja FireGolem (`AGrimVaultFireGolem`)
+
+| Parametr | Wartość |
+|---|---|
+| Mesh | `/Game/Characters/FireGolem/SK_FireGolem` (skala `400 / 170 ≈ 2.353`, rotacja `-90°` yaw) |
+| Kapsuła | Promień `84 uu`, połowa wysokości `195 uu` |
+| Animacje | `A_FireGolem_Idle`, `A_FireGolem_Walking`, `A_FireGolem_Running`, `A_FireGolem_Zombie_Scream`, `A_FireGolem_Dead` |
+| Prędkości | `WalkSpeed = 280 uu/s`, `ChaseSpeed = 520 uu/s` |
+| Zasięg ataku | `AttackRange = 200.0f` (2 m) |
+| Światło | `GlowLight`: `45 cd`, kolor `(1.0, 0.35, 0.08)`, promień `380 uu`, gaśnie przez `1.5 s` po śmierci |
+| Spawn | Po 1 sztuce na każdym markerze `monster_pack` z `.level.json` (7 na mapie `grimvault-01.level.json`) |
+
+---
+
+## 5. Jak dodać nowy typ wroga
+
+1. Utwórz klasę `class AGrimVault<Nazwa> : public AGrimVaultEnemy`.
+2. W konstruktorze ustaw:
+   - rozmiar kapsuły, mesh i `SetRelativeLocationAndRotation` + `SetRelativeScale3D(FVector(BodyScale))`,
+   - `IdleAnim`, `WalkAnim`, `RunAnim`, `AttackAnim`, `DeathAnim`,
+   - `WalkSpeed`, `ChaseSpeed` oraz **przeskalowane prędkości klipów**:
+     `AnimWalkSpeed = WalkSpeed / BodyScale;` i `AnimRunSpeed = ChaseSpeed / BodyScale;`,
+   - parametry w `AIComponent->Config` (np. `AggroRadius`, `LoseAggroRadius`, `AttackRange`, `MaxLeashDistance`).
+3. Jeśli wróg ma dodatkowe efekty (światła, Niagara), wygaś je w nadpisanym `OnDied()`.
+4. Podepnij klasę w `AGrimVaultGameModeBase` (np. przez `DefaultEnemyClass` lub mapowanie markerów).
+
+---
+
+## 6. Komendy konsoli debugowej
+
+W grze (klawisz `~` / konsola UE) dostępne są komendy zdefiniowane w `AGrimVaultPlayerController`:
+- `ToggleEnemyAIDebug` — włącza/wyłącza rysowanie okręgów zasięgów (zielony `AggroRadius`, żółty `LoseAggroRadius`, czerwony `AttackRange`), linii do spawnu (niebieska), ścieżki A* (cyjan) oraz etykiety stanu AI i `LOS`.
+- `DamageNearestEnemy <Amount>` — zadaje obrażenia najbliższemu żywemu wrogowi (test prowokacji i śmierci).
+- `KillNearestEnemy` — natychmiast zabija najbliższego żywego wroga (test animacji `Dead`).
+- `KillAllEnemies` — zabija wszystkich żywych wrogów na poziomie.

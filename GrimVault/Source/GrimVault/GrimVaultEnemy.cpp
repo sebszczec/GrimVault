@@ -1,0 +1,170 @@
+// Fill out your copyright notice in the Description page of Project Settings.
+
+#include "GrimVaultEnemy.h"
+
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimSequence.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GrimVaultEnemyAIComponent.h"
+#include "GrimVaultEnemyAnimInstance.h"
+
+AGrimVaultEnemy::AGrimVaultEnemy()
+{
+	AutoPossessAI = EAutoPossessAI::PlacedInWorldOrSpawned;
+
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationRoll = false;
+
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Movement->bOrientRotationToMovement = true;
+	Movement->RotationRate = FRotator(0.0f, 540.0f, 0.0f);
+	Movement->MaxWalkSpeed = WalkSpeed;
+	Movement->bRunPhysicsWithNoController = true;
+
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->SetAnimInstanceClass(UGrimVaultEnemyAnimInstance::StaticClass());
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->SetReceivesDecals(false);
+
+	AIComponent = CreateDefaultSubobject<UGrimVaultEnemyAIComponent>(TEXT("EnemyAI"));
+}
+
+void AGrimVaultEnemy::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (!GetController())
+	{
+		SpawnDefaultController();
+	}
+
+	Health = MaxHealth;
+	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+
+	if (UGrimVaultEnemyAnimInstance* EnemyAnim = Cast<UGrimVaultEnemyAnimInstance>(GetMesh()->GetAnimInstance()))
+	{
+		EnemyAnim->ConfigureAnimations(IdleAnim, WalkAnim, RunAnim, DeathAnim, AnimWalkSpeed, AnimRunSpeed);
+		EnemyAnim->OnMontageBlendingOut.AddDynamic(this, &AGrimVaultEnemy::OnAttackMontageBlendingOut);
+	}
+}
+
+void AGrimVaultEnemy::InitializeAtSpawn(const FVector& SpawnLocation, const FRotator& SpawnRotation, const ADungeonLevelActor* Dungeon)
+{
+	if (AIComponent)
+	{
+		AIComponent->Initialize(Dungeon, SpawnLocation, SpawnRotation);
+	}
+}
+
+void AGrimVaultEnemy::StartAttack(AActor* Target)
+{
+	if (bDead || bAttacking || !AttackAnim)
+	{
+		if (!bDead && AIComponent)
+		{
+			AIComponent->NotifyAttackFinished();
+		}
+		return;
+	}
+
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (!AnimInstance)
+	{
+		if (AIComponent)
+		{
+			AIComponent->NotifyAttackFinished();
+		}
+		return;
+	}
+
+	GetCharacterMovement()->StopMovementImmediately();
+	if (Target)
+	{
+		FVector ToTarget = Target->GetActorLocation() - GetActorLocation();
+		ToTarget.Z = 0.0;
+		if (!ToTarget.IsNearlyZero())
+		{
+			SetActorRotation(ToTarget.Rotation());
+		}
+	}
+
+	ActiveAttackMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
+		AttackAnim, FAnimSlotGroup::DefaultSlotName, 0.15f, 0.2f, AttackPlayRate);
+	bAttacking = ActiveAttackMontage != nullptr;
+	if (!bAttacking && AIComponent)
+	{
+		AIComponent->NotifyAttackFinished();
+	}
+}
+
+void AGrimVaultEnemy::OnAttackMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted)
+{
+	if (Montage == ActiveAttackMontage)
+	{
+		bAttacking = false;
+		ActiveAttackMontage = nullptr;
+		if (!bDead && AIComponent)
+		{
+			AIComponent->NotifyAttackFinished();
+		}
+	}
+}
+
+void AGrimVaultEnemy::ApplyDamage(float Amount, AActor* InstigatorActor)
+{
+	if (bDead || Amount <= 0.0f)
+	{
+		return;
+	}
+
+	Health = FMath::Max(0.0f, Health - Amount);
+	if (Health <= 0.0f)
+	{
+		Die();
+	}
+	else if (AIComponent)
+	{
+		AIComponent->NotifyDamaged(InstigatorActor);
+	}
+}
+
+void AGrimVaultEnemy::Die()
+{
+	if (bDead)
+	{
+		return;
+	}
+
+	bDead = true;
+	bAttacking = false;
+
+	if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
+	{
+		if (ActiveAttackMontage)
+		{
+			AnimInstance->Montage_Stop(0.15f, ActiveAttackMontage);
+			ActiveAttackMontage = nullptr;
+		}
+		if (UGrimVaultEnemyAnimInstance* EnemyAnim = Cast<UGrimVaultEnemyAnimInstance>(AnimInstance))
+		{
+			EnemyAnim->SetDead(true);
+		}
+	}
+
+	// Disable movement before clearing capsule collision so the corpse stays on the floor.
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Movement->StopMovementImmediately();
+	Movement->DisableMovement();
+	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	if (AIComponent)
+	{
+		AIComponent->NotifyDied();
+	}
+
+	OnDied();
+}

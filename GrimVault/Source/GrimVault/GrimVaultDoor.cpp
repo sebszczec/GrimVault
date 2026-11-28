@@ -173,3 +173,11 @@ void AGrimVaultDoor::ApplyOpenAmount()
 	HingeLeft->SetRelativeRotation(FRotator(0.0f, Angle, 0.0f));
 	HingeRight->SetRelativeRotation(FRotator(0.0f, -Angle, 0.0f));
 }
+
+FBox AGrimVaultDoor::GetDoorwayBox() const
+{
+	const FBox LocalBox(
+		FVector(-OpeningWidth * 0.5f, -30.0f, 0.0f),
+		FVector(OpeningWidth * 0.5f, 30.0f, OpeningHeight));
+	return LocalBox.TransformBy(GetActorTransform());
+}

@@ -55,6 +55,9 @@ public:
 	/** True from the start of an attack until it starts blending out; the hero does not walk meanwhile. */
 	bool IsAttacking() const { return bAttacking; }
 
+	bool IsFlying() const { return bFlying; }
+	bool IsAlive() const { return Health > 0.0f; }
+
 	/** Holds Weapons[Index] in the right hand. */
 	void EquipWeapon(int32 Index);
 
