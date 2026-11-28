@@ -24,11 +24,11 @@ Sterowanie w stylu Diablo/ARPG (wszystkie akcje Enhanced Input tworzone w C++):
 
 | Akcja | Wejście | Zachowanie |
 |---|---|---|
-| Ruch kursorem | **LPM (klik / przytrzymanie)** | Wyznacza ścieżkę A* po siatce lochu (`DungeonPathfinder::FindPath`, odświeżanie co `0.15 s` przy trzymaniu) i prowadzi bohatera. Anuluje buforowany atak (poza kliknięciem w aktywny slot umiejętności na HUD). |
-| Ruch klawiaturą | **W / A / S / D** | Ruch względem obrotu kamery izometrycznej (`W` = w górę ekranu). Anuluje bieżącą ścieżkę z LPM (zablokowane podczas ataku i uniku). |
-| Bieg / Chód | **Left Shift** | Przełącza prędkość między `WalkSpeed = 600 uu/s` a `RunSpeed = 1000 uu/s` (szybkie hamowanie `BrakingDecelerationWalking = 5600`, `MaxAcceleration = 4200`, zwrot `1140°/s`). |
-| Atak mieczem (Skill 1) | **1 / NumPad 1** lub **LPM na slocie 1 GUI** | Zatrzymuje ruch, obraca bohatera do punktu pod kursorem (lub przed siebie przy kliknięciu slotu GUI) i wykonuje cięcie mieczem. Przytrzymanie `1` lub ponowne naciśnięcie od połowy zamachu (`AttackBufferStart = 0.5`) kolejkuje kolejny cios. |
-| Unik (Roll Dodge) | **PPM (klik)** | Wykonuje fizyczny przewrót w kierunku kursora (`A_Warlord_Roll_Dodge_3`). Obsługiwany bezpośrednio w `InputKey` (`IE_Pressed` i `IE_DoubleClick`, działa także przy kursorze nad HUD). Natychmiast przerywa aktywny atak (*dodge-cancel*) i ścieżkę LPM; klik PPM od `DodgeBufferStart = 0.05` kolejkuje 2. szybki unik bezpośrednio po pierwszym (`MaxChainedDodges = 2`). |
+| Obrót do kursora | **Mysz (ruch)** | Bohater patrzy na kursor: `AGrimVaultCharacter::GetCursorGroundPoint()` rzutuje promień z kursora na poziomą płaszczyznę na wysokości postaci (nie na geometrię lochu), a `Tick` obraca postać do tego punktu z prędkością `RotationRate = 1140°/s` (`bOrientRotationToMovement = false`). Martwa strefa `50 uu` wokół postaci; brak obrotu podczas uniku, ataku i latania. Kursor jest widoczny (`FInputModeGameAndUI`, zablokowany w oknie). Nie ma ruchu przez klik. |
+| Ruch klawiaturą | **W / A / S / D** | Ruch względem obrotu kamery izometrycznej (`W` = w górę ekranu), niezależny od kierunku patrzenia (strafe i cofanie bez obrotu; ruch bokiem ma mnożnik `StrafeMoveSpeedMultiplier = 0.78f`). Zablokowany podczas ataku i uniku. |
+| Bieg / Chód | **Left Shift** | Przełącza prędkość między `BaseWalkSpeed = 600 uu/s` a `BaseRunSpeed = 1000 uu/s`, skalowanymi przez modyfikatory ze sprzętu (`MoveSpeedModifiers`, `BaseMaxAcceleration = 4200`, `BaseBrakingDeceleration = 5600`, zwrot `1140°/s`). |
+| Atak mieczem (Skill 1) | **LPM (klik / przytrzymanie)** lub **LPM na slocie 1 GUI** | Zatrzymuje ruch i wykonuje cięcie w stronę kursora: `FindAttackTarget()` wybiera najbliższego żywego wroga w stożku `AutoAimHalfAngle` wokół kierunku do kursora (do `AutoAimRange`), a bez wroga celuje w punkt kursora. Przytrzymanie LPM lub ponowne kliknięcie od połowy zamachu (`AttackBufferStart = 0.5`) kolejkuje kolejny cios. |
+| Unik (Roll Dodge) | **PPM (klik)** | Wykonuje fizyczny przewrót w kierunku `W/A/S/D` (bez klawisza: w stronę kursora) (`A_Warlord_Roll_Dodge_3`). Obsługiwany bezpośrednio w `InputKey` (`IE_Pressed` i `IE_DoubleClick`, działa także przy kursorze nad HUD). Natychmiast przerywa aktywny atak (*dodge-cancel*); klik PPM od `DodgeBufferStart = 0.05` kolejkuje 2. szybki unik bezpośrednio po pierwszym (`MaxChainedDodges = 2`). |
 | Zmiana broni | *(wyłączona pod 1/2/3)* | Bohater startuje z mieczem `DA_Sword_01`. Skróty klawiszowe `1/2/3` zmiany mieczy zostały wyłączone; metoda `EquipWeapon(int32)` pozostaje w C++ na potrzeby przyszłego systemu ekwipunku. |
 | Skok | **Spacja** | Standardowy skok (`JumpZVelocity = 600 uu/s`). |
 | Tryb latania | **F** | Przełącza kolizję i `MOVE_Flying` (`Q/E` góra/dół, `1500` / `4000 uu/s`). Przerywa aktywny unik; wrogowie ignorują gracza w trybie latania. |
@@ -38,9 +38,14 @@ Sterowanie w stylu Diablo/ARPG (wszystkie akcje Enhanced Input tworzone w C++):
 
 ## 3. Statystyki i walka (Damage)
 
-### Zasoby bohatera
+### Zasoby bohatera i prędkość ruchu
 - **Health (Life):** `MaxHealth = 100.0f`, `Health = 100.0f` (`GetHealth()`, `GetMaxHealth()`, `GetHealthPercent()`, `SetHealth()`, `ModifyHealth()`, `IsAlive()`).
 - **Mana:** `MaxMana = 100.0f`, `Mana = 100.0f` (`GetMana()`, `GetMaxMana()`, `GetManaPercent()`, `SetMana()`, `ModifyMana()`).
+- **Prędkość ruchu i bonusy ze sprzętu (`MoveSpeedModifiers`):**
+  $$\text{EffectiveSpeed} = (\text{BaseSpeed} + \sum \text{FlatBonus}) \times (1 + \sum \text{PercentBonus})$$
+  - Wynik ograniczony do `[MinMoveSpeedMultiplier = 0.25, MaxMoveSpeedMultiplier = 2.5]` względem `BaseWalkSpeed = 600 uu/s` i `BaseRunSpeed = 1000 uu/s`, a przyspieszenie i hamowanie skalują się proporcjonalnie dla bonusów > 1×.
+  - Nazwane sloty w `AGrimVaultCharacter`: `SetMoveSpeedModifier(SourceId, FGrimVaultMovementSpeedModifier)`, `SetMoveSpeedPercentBonus(SourceId, PercentBonus)`, `RemoveMoveSpeedModifier(SourceId)`, `ClearMoveSpeedModifiers()` (oraz odczyty `GetEffectiveWalkSpeed()`, `GetEffectiveRunSpeed()`, `GetMoveSpeedMultiplier()`).
+  - `EquipWeapon()` automatycznie nakłada/usuwa slot `"Weapon"` z `UGrimVaultWeaponData::MoveSpeedBonusPercent`.
 
 ### Obrażenia (`Damage`) i detekcja trafień mieczem
 - **Łączne obrażenia ciosu (`GetDamage()`):**
@@ -58,7 +63,7 @@ Sterowanie w stylu Diablo/ARPG (wszystkie akcje Enhanced Input tworzone w C++):
 - `DA_Sword_01` (błyskawice), `DA_Sword_02` (mróz), `DA_Sword_03` (ogień) odpalają przypisane systemy Niagara (`AttackEffects`) oraz dynamiczne światło ostrza (`WeaponLight`) podczas trwania zamachu.
 
 ### Unik (`Roll Dodge`)
-- **Wyzwolenie (`AGrimVaultCharacter::Dodge` / `AGrimVaultPlayerController::InputKey`):** pod **PPM** (`IE_Pressed` oraz `IE_DoubleClick`, niezależnie od tego, czy kursor znajduje się nad HUD czy przytrzymywany jest LPM); kierunek wyliczany jest 2D do punktu pod kursorem.
+- **Wyzwolenie (`AGrimVaultCharacter::Dodge` / `AGrimVaultPlayerController::InputKey`):** pod **PPM** (`IE_Pressed` oraz `IE_DoubleClick`, niezależnie od tego, czy kursor znajduje się nad HUD czy przytrzymywany jest LPM); kierunek to kierunek wciśniętych `W/A/S/D` (`GetMoveInputDirection()`), a bez nich kierunek patrzenia, czyli w stronę kursora.
 - **Animacja i synchronizacja z kapsułą:** odtwarza montaż `A_Warlord_Roll_Dodge_3` (`DodgePlayRate = 1.85f`, ok. `0.88 s`) z korektą obrotu `DodgeAnimYawOffset = 45.0°`, płynnie wygaszaną przed końcem montażu (`SmoothStep(0.55, 0.82)`). Kość `pelvis` jest wyśrodkowana w płaszczyźnie `XY` przez `FGrimVaultPelvisLockNode`, co eliminuje zarówno dryf w `A_Warlord_Roll_Dodge_3`, jak i przeskok przy przejściu do `Combat_Stance`. Przemieszczenie na dystansie `DodgeDistance = 260.0 uu` (~`1.3` kafelka) realizowane jest deterministycznie metodą `SafeMoveUpdatedComponent` w oknie ruchu `0.08–0.72` (podczas fazy wstawania stopy stoją już stabilnie na ziemi) — postać zostaje dokładnie w miejscu zakończenia przewrotu, a przy zderzeniu na wprost ze ścianą lub centralnie z wrogiem turla się w miejscu (bez ślizgania się na boki i bez przenikania).
 - **Dodge-cancel, buforowanie i cooldown:** uruchomienie uniku natychmiast przerywa bieżący atak mieczem (`AttackMontage`) i gasi efekty ostrza. Kliknięcie **PPM** podczas trwania 1. uniku (od `DodgeBufferStart = 0.05` postępu montażu) buforuje 1 kolejny unik (`MaxChainedDodges = 2`), który odpala się natychmiast po zakończeniu pierwszego bez przerwy na cooldown; ponadto kliknięcie na `0.25 s` przed końcem cooldownu (`DodgeCooldownBufferWindow`) buforuje unik do natychmiastowego odpalenia po odnowieniu (kliknięcie LPM anuluje bufor). Po zakończeniu pojedynczego uniku lub pary uników obowiązuje `DodgeCooldown = 0.35 s` (`GetDodgeCooldownRemaining()`).
 - **Okno nietykalności:** `IsDodgeInvulnerable()` zwraca `true` w przedziale znormalizowanego postępu montażu `DodgeIFrameStart = 0.10` – `DodgeIFrameEnd = 0.75`.
@@ -68,7 +73,7 @@ Sterowanie w stylu Diablo/ARPG (wszystkie akcje Enhanced Input tworzone w C++):
 ## 4. Animacje bohatera (`UGrimVaultHeroAnimInstance`)
 
 - Graf animacji budowany w czystym C++ (`FGrimVaultHeroAnimProxy`), bez Animation Blueprint:
-  - `FGrimVaultLocomotionNode`: płynne mieszanie `Idle ↔ Walk ↔ Run` (`A_Warlord_Walking` przy `WalkSpeed = 135 uu/s` w skali klipu, `A_Warlord_Running` przy `RunSpeed = 405 uu/s`) na podstawie `Velocity.Size2D() / BodyScale` (z martwą strefą `< 5 uu/s`), z tempem klipu dopasowanym do rzeczywistej długości kroku (`0.6–1.65×`). Ruch tyłem do facingu odtwarza ten cykl wstecz (histereza ±0.15 wokół 90°), a ruch bokiem miesza klipy `A_Warlord_Strafe_Left/Right` (z Meshy „Cautious Crouch Walk”, tempo wg `StrafeSpeed = 200`) wagą zależną od składowej bocznej prędkości względem facingu.
+  - `FGrimVaultLocomotionNode`: płynne mieszanie `Idle ↔ Walk ↔ Run` (`A_Warlord_Walking` przy `WalkSpeed = 135 uu/s` w skali klipu, `A_Warlord_Running` przy `RunSpeed = 405 uu/s`) na podstawie `Velocity.Size2D() / BodyScale` (z martwą strefą `< 5 uu/s`), z tempem klipu dopasowanym do długości kroku (`ComputePlayRate`: liniowo do `1.75×`, miękka kompresja do `MaxLocomotionPlayRate = 2.5×`). Ruch tyłem do facingu odtwarza ten cykl wstecz (histereza ±0.15 wokół 90°), a ruch bokiem płynnie crossfaduje osobne klipy `A_Warlord_Strafe_Left` (`StrafeLeftSpeed = 120`) i `A_Warlord_Strafe_Right` (`StrafeRightSpeed = 100`) z niezależnymi wagami i fazami (`SmoothStep(0.40, 0.85)`, miękka kompresja do `MaxStrafePlayRate = 2.65×`).
   - `FAnimNode_Slot` (`DefaultSlot`): nakłada dynamiczne montaże ataku (`AttackPlayRate` z `UGrimVaultWeaponData`) oraz uniku (`A_Warlord_Roll_Dodge_3`).
   - `FGrimVaultPelvisLockNode` (węzeł wyjściowy): w przestrzeni komponentu utrzymuje translację `X/Y` kości `pelvis` w centrum kapsuły `(0, 0)` dla `Combat_Stance`, `Walking`, `Running` oraz `Roll_Dodge_3` (natychmiastowa blokada przy uniku), natomiast podczas ataku (`Left_Slash`) płynnie zwalnia blokadę (`bAllowSway`), zachowując naturalne przenoszenie ciężaru ciała bez ślizgania się stóp.
 
@@ -89,3 +94,4 @@ Sterowanie w stylu Diablo/ARPG (wszystkie akcje Enhanced Input tworzone w C++):
 - `HeroSetHealth <Value>` — ustawia `Health` bohatera (test kuli życia w HUD).
 - `HeroSetMana <Value>` — ustawia `Mana` bohatera (test kuli many w HUD).
 - `HeroSetDamage <Value>` — ustawia bazowe `BaseDamage` bohatera (np. `HeroSetDamage 90` pozwala zabić golema jednym ciosem).
+- `HeroSetMoveSpeedBonus <Percent>` — ustawia tymczasowy bonus prędkości ruchu (np. `HeroSetMoveSpeedBonus 0.4` daje +40%, `0` usuwa bonus).

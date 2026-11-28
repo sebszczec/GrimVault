@@ -205,7 +205,7 @@ fades the light in (0.05 s) and out (0.2 s) and makes it jitter with sudden flas
 
 ## Sword frost
 
-`DA_Sword_02` (equipped with key `2`) coats the blade in hoarfrost, freezing mist, and diamond-dust glints while swinging, with a cool icy point light (`AttackLightFlicker` 0.15 for a steady shimmer instead of electric jitter).
+`DA_Sword_02` coats the blade in hoarfrost, freezing mist, and diamond-dust glints while swinging, with a cool icy point light (`AttackLightFlicker` 0.15 for a steady shimmer instead of electric jitter).
 ```
 ... -script=.../scripts/ue_build_frost.py [--sword 2] [--crystal-sheet Dungeon/Art/Weapons/FX/T_FrostCrystals.png] [--mist-sheet Dungeon/Art/Weapons/FX/T_SmokePuffs.png] [--frames 4] [--light 25] [--flicker 0.15] [--color 0.55,0.88,1.0]
 ```
@@ -213,7 +213,7 @@ fades the light in (0.05 s) and out (0.2 s) and makes it jitter with sudden flas
 
 ## Sword fire
 
-`DA_Sword_03` (equipped with key `3`) wraps the blade in curling flames, hot embers, and light soot smoke while swinging, with a warm flickering point light (`AttackLightFlicker` 0.55).
+`DA_Sword_03` wraps the blade in curling flames, hot embers, and light soot smoke while swinging, with a warm flickering point light (`AttackLightFlicker` 0.55).
 ```
 ... -script=.../scripts/ue_build_fire_sword.py [--sword 3] [--flame-sheet Dungeon/Art/Weapons/FX/T_SwordFlames.png] [--smoke-sheet Dungeon/Art/FX/T_SmokePuffs.png] [--frames 4] [--light 35] [--flicker 0.55] [--color 1.0,0.42,0.12]
 ```

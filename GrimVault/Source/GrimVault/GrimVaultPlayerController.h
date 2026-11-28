@@ -33,6 +33,9 @@ public:
 	UFUNCTION(Exec)
 	void HeroSetDamage(float Value);
 
+	UFUNCTION(Exec)
+	void HeroSetMoveSpeedBonus(float PercentBonus);
+
 	/** Debug console helpers for testing shared enemy AI and animations. */
 	UFUNCTION(Exec)
 	void ToggleEnemyAIDebug();

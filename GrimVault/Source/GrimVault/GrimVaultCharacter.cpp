@@ -34,8 +34,6 @@
 
 namespace
 {
-	constexpr float WalkSpeed = 600.0f;
-	constexpr float RunSpeed = 1000.0f;
 	constexpr float FlySpeed = 1500.0f;
 	constexpr float FastFlySpeed = 4000.0f;
 	constexpr float MinArmLength = 800.0f;
@@ -69,6 +67,7 @@ namespace
 	constexpr float WeaponLightRadius = 450.0f;
 
 	const FName WeaponSocket(TEXT("weapon_r"));
+	const FName WeaponMoveSpeedSource(TEXT("Weapon"));
 	const TCHAR* WeaponAssets[] = {
 		TEXT("/Game/Characters/Weapons/DA_Sword_01.DA_Sword_01"),
 		TEXT("/Game/Characters/Weapons/DA_Sword_02.DA_Sword_02"),
@@ -108,9 +107,9 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	Movement->RotationRate = FRotator(0.0f, 1140.0f, 0.0f);
 	Movement->JumpZVelocity = 600.0f;
 	Movement->AirControl = 0.4f;
-	Movement->MaxWalkSpeed = WalkSpeed;
-	Movement->MaxAcceleration = 4200.0f;
-	Movement->BrakingDecelerationWalking = 5600.0f;
+	Movement->MaxWalkSpeed = BaseWalkSpeed;
+	Movement->MaxAcceleration = BaseMaxAcceleration;
+	Movement->BrakingDecelerationWalking = BaseBrakingDeceleration;
 	Movement->GroundFriction = 10.0f;
 	Movement->BrakingFrictionFactor = 1.5f;
 	Movement->MaxFlySpeed = FlySpeed;
@@ -200,6 +199,7 @@ void AGrimVaultCharacter::BeginPlay()
 		AnimInstance->OnMontageBlendingOut.AddDynamic(this, &AGrimVaultCharacter::OnMontageBlendingOut);
 	}
 	EquipWeapon(0);
+	ApplySpeeds();
 }
 
 void AGrimVaultCharacter::SetHealth(float NewHealth)
@@ -232,6 +232,95 @@ void AGrimVaultCharacter::SetBaseDamage(float NewBaseDamage)
 	BaseDamage = FMath::Max(0.0f, NewBaseDamage);
 }
 
+float AGrimVaultCharacter::ComputeEffectiveGroundSpeed(float BaseSpeed) const
+{
+	float TotalFlat = 0.0f;
+	float TotalPercent = 0.0f;
+	for (const TPair<FName, FGrimVaultMovementSpeedModifier>& Entry : MoveSpeedModifiers)
+	{
+		TotalFlat += Entry.Value.FlatBonus;
+		TotalPercent += Entry.Value.PercentBonus;
+	}
+	const float RawSpeed = (BaseSpeed + TotalFlat) * (1.0f + TotalPercent);
+	const float MinSpeed = BaseSpeed * MinMoveSpeedMultiplier;
+	const float MaxSpeed = BaseSpeed * MaxMoveSpeedMultiplier;
+	return FMath::Clamp(RawSpeed, MinSpeed, MaxSpeed);
+}
+
+float AGrimVaultCharacter::GetEffectiveWalkSpeed() const
+{
+	return ComputeEffectiveGroundSpeed(BaseWalkSpeed);
+}
+
+float AGrimVaultCharacter::GetEffectiveRunSpeed() const
+{
+	return ComputeEffectiveGroundSpeed(BaseRunSpeed);
+}
+
+float AGrimVaultCharacter::GetTotalMoveSpeedPercentBonus() const
+{
+	float TotalPercent = 0.0f;
+	for (const TPair<FName, FGrimVaultMovementSpeedModifier>& Entry : MoveSpeedModifiers)
+	{
+		TotalPercent += Entry.Value.PercentBonus;
+	}
+	return TotalPercent;
+}
+
+float AGrimVaultCharacter::GetTotalMoveSpeedFlatBonus() const
+{
+	float TotalFlat = 0.0f;
+	for (const TPair<FName, FGrimVaultMovementSpeedModifier>& Entry : MoveSpeedModifiers)
+	{
+		TotalFlat += Entry.Value.FlatBonus;
+	}
+	return TotalFlat;
+}
+
+float AGrimVaultCharacter::GetMoveSpeedMultiplier() const
+{
+	return BaseWalkSpeed > 0.0f ? (GetEffectiveWalkSpeed() / BaseWalkSpeed) : 1.0f;
+}
+
+void AGrimVaultCharacter::SetMoveSpeedModifier(FName SourceId, const FGrimVaultMovementSpeedModifier& Modifier)
+{
+	if (SourceId.IsNone())
+	{
+		return;
+	}
+	if (FMath::IsNearlyZero(Modifier.PercentBonus) && FMath::IsNearlyZero(Modifier.FlatBonus))
+	{
+		RemoveMoveSpeedModifier(SourceId);
+		return;
+	}
+	MoveSpeedModifiers.Add(SourceId, Modifier);
+	ApplySpeeds();
+}
+
+void AGrimVaultCharacter::SetMoveSpeedPercentBonus(FName SourceId, float PercentBonus)
+{
+	FGrimVaultMovementSpeedModifier Modifier;
+	Modifier.PercentBonus = PercentBonus;
+	SetMoveSpeedModifier(SourceId, Modifier);
+}
+
+void AGrimVaultCharacter::RemoveMoveSpeedModifier(FName SourceId)
+{
+	if (MoveSpeedModifiers.Remove(SourceId) > 0)
+	{
+		ApplySpeeds();
+	}
+}
+
+void AGrimVaultCharacter::ClearMoveSpeedModifiers()
+{
+	if (!MoveSpeedModifiers.IsEmpty())
+	{
+		MoveSpeedModifiers.Reset();
+		ApplySpeeds();
+	}
+}
+
 void AGrimVaultCharacter::EquipWeapon(int32 Index)
 {
 	if (!Weapons.IsValidIndex(Index) || !Weapons[Index] || bAttacking || bDodging)
@@ -242,6 +331,14 @@ void AGrimVaultCharacter::EquipWeapon(int32 Index)
 	Weapon->SetStaticMesh(CurrentWeapon->Mesh);
 	CreateWeaponEffects();
 	WeaponLight->SetLightColor(CurrentWeapon->AttackLightColor);
+	if (!FMath::IsNearlyZero(CurrentWeapon->MoveSpeedBonusPercent))
+	{
+		SetMoveSpeedPercentBonus(WeaponMoveSpeedSource, CurrentWeapon->MoveSpeedBonusPercent);
+	}
+	else
+	{
+		RemoveMoveSpeedModifier(WeaponMoveSpeedSource);
+	}
 }
 
 void AGrimVaultCharacter::CreateWeaponEffects()
@@ -380,6 +477,24 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 				const float TurnRate = GetCharacterMovement()->RotationRate.Yaw;
 				SetActorRotation(FMath::RInterpConstantTo(Current, Target, DeltaSeconds, TurnRate));
 			}
+		}
+
+		FVector MoveDir = GetMoveInputDirection();
+		if (MoveDir.IsNearlyZero())
+		{
+			MoveDir = GetVelocity().GetSafeNormal2D();
+		}
+		float TargetDirMult = 1.0f;
+		if (!MoveDir.IsNearlyZero())
+		{
+			const float Sideways = FMath::Abs(static_cast<float>(FVector::DotProduct(MoveDir, GetActorRightVector().GetSafeNormal2D())));
+			const float SideAlpha = FMath::SmoothStep(0.35f, 0.85f, Sideways);
+			TargetDirMult = FMath::Lerp(1.0f, StrafeMoveSpeedMultiplier, SideAlpha);
+		}
+		if (!FMath::IsNearlyEqual(CurrentDirectionalSpeedMultiplier, TargetDirMult, 0.001f))
+		{
+			CurrentDirectionalSpeedMultiplier = TargetDirMult;
+			ApplySpeeds();
 		}
 	}
 
@@ -987,7 +1102,19 @@ void AGrimVaultCharacter::ReloadLevel()
 void AGrimVaultCharacter::ApplySpeeds()
 {
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
-	Movement->MaxWalkSpeed = bFast ? RunSpeed : WalkSpeed;
+	if (!Movement)
+	{
+		return;
+	}
+	const float BaseGroundSpeed = bFast ? BaseRunSpeed : BaseWalkSpeed;
+	const float EffectiveGroundSpeed = ComputeEffectiveGroundSpeed(BaseGroundSpeed);
+	Movement->MaxWalkSpeed = EffectiveGroundSpeed * CurrentDirectionalSpeedMultiplier;
+	if (!bDodging)
+	{
+		const float AccelScale = BaseGroundSpeed > 0.0f ? FMath::Max(1.0f, EffectiveGroundSpeed / BaseGroundSpeed) : 1.0f;
+		Movement->MaxAcceleration = BaseMaxAcceleration * AccelScale;
+		Movement->BrakingDecelerationWalking = BaseBrakingDeceleration * AccelScale;
+	}
 	Movement->MaxFlySpeed = bFast ? FastFlySpeed : FlySpeed;
 }
 

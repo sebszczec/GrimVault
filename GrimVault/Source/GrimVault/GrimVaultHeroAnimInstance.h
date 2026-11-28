@@ -26,8 +26,12 @@ struct FGrimVaultLocomotionNode : public FAnimNode_Base
 	/** Ground speeds (uu/s) at which the walk and run clips play at rate 1. */
 	float WalkSpeed = 135.0f;
 	float RunSpeed = 405.0f;
-	/** Ground speed (uu/s) at which the strafe clips play at rate 1. */
-	float StrafeSpeed = 200.0f;
+	/** Ground speeds (uu/s) at which the left and right strafe clips play at rate 1. */
+	float StrafeLeftSpeed = 120.0f;
+	float StrafeRightSpeed = 100.0f;
+	/** Soft-compressed maximum play rates so high equipment speed bonuses keep scaling smoothly. */
+	float MaxLocomotionPlayRate = 2.5f;
+	float MaxStrafePlayRate = 2.65f;
 	/** Current ground speed, set every frame by the proxy. */
 	float Speed = 0.0f;
 	/** Moving away from where the hero faces: the walk/run cycle plays in reverse. Set every frame by the proxy. */
@@ -46,12 +50,12 @@ private:
 	float MoveWeight = 0.0f;
 	/** 0 = walk, 1 = run. */
 	float RunAlpha = 0.0f;
-	/** Position in the strafe cycle, 0..1. */
-	double StrafePhase = 0.0;
-	/** 0 = walk/run cycle only, 1 = strafe clip only; follows Side smoothly. */
-	float StrafeWeight = 0.0f;
-	/** Which strafe clip is playing; only switched while it is faded out (or on a quick reversal). */
-	bool bStrafeRight = false;
+	/** Positions in the left and right strafe cycles, 0..1. */
+	double StrafeLeftPhase = 0.0;
+	double StrafeRightPhase = 0.0;
+	/** Independent weights allow smooth crossfades on Left <-> Right reversals without popping. */
+	float StrafeLeftWeight = 0.0f;
+	float StrafeRightWeight = 0.0f;
 };
 
 /** Post-processes the final pose in component space to keep pelvis XY centered for idle/locomotion/dodge while allowing natural sway during attacks. */
@@ -115,17 +119,27 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Locomotion")
 	TObjectPtr<UAnimSequence> StrafeRight;
 
-	/** Ground speed (uu/s) the strafe clips were made for; they play faster or slower to match. */
-	UPROPERTY(EditAnywhere, Category = "Locomotion")
-	float StrafeSpeed = 200.0f;
+	/** Ground speeds (uu/s) the left and right strafe clips were made for; they play faster or slower to match. */
+	UPROPERTY(EditAnywhere, Category = "Locomotion", meta = (ClampMin = "1.0"))
+	float StrafeLeftSpeed = 120.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Locomotion", meta = (ClampMin = "1.0"))
+	float StrafeRightSpeed = 100.0f;
 
 	/** Ground speed (uu/s) the walk clip was made for; it plays faster or slower to match. */
-	UPROPERTY(EditAnywhere, Category = "Locomotion")
+	UPROPERTY(EditAnywhere, Category = "Locomotion", meta = (ClampMin = "1.0"))
 	float WalkSpeed = 135.0f;
 
 	/** Ground speed (uu/s) the run clip was made for. */
-	UPROPERTY(EditAnywhere, Category = "Locomotion")
+	UPROPERTY(EditAnywhere, Category = "Locomotion", meta = (ClampMin = "1.0"))
 	float RunSpeed = 405.0f;
+
+	/** Soft-compressed play-rate caps so equipment speed bonuses stay smooth instead of hitting a low ceiling. */
+	UPROPERTY(EditAnywhere, Category = "Locomotion", meta = (ClampMin = "1.0"))
+	float MaxLocomotionPlayRate = 2.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Locomotion", meta = (ClampMin = "1.0"))
+	float MaxStrafePlayRate = 2.65f;
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

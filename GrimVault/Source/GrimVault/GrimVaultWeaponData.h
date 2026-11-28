@@ -38,6 +38,10 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	float Damage = 10.0f;
 
+	/** Additive movement speed percentage bonus while equipped (e.g. 0.10 = +10% move speed). */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	float MoveSpeedBonusPercent = 0.0f;
+
 	/**
 	 * Played at the centre of the mesh for as long as a swing lasts (DA_Sword_01: lightning and sparks,
 	 * DA_Sword_02: frost), in the mesh's space, so they move with the blade. Built by

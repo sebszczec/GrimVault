@@ -19,6 +19,25 @@ class UStaticMeshComponent;
 struct FInputActionValue;
 
 /**
+ * Movement speed bonus contributed by an equipped item, weapon, or status effect.
+ * Effective speed = (BaseSpeed + Sum(FlatBonus)) * (1.0f + Sum(PercentBonus)),
+ * clamped to [MinMoveSpeedMultiplier, MaxMoveSpeedMultiplier] of BaseSpeed.
+ */
+USTRUCT(BlueprintType)
+struct FGrimVaultMovementSpeedModifier
+{
+	GENERATED_BODY()
+
+	/** Additive percentage bonus: 0.15f = +15% movement speed, -0.20f = -20% slow. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float PercentBonus = 0.0f;
+
+	/** Additive flat speed bonus in uu/s (applied before percentage multiplier). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement")
+	float FlatBonus = 0.0f;
+};
+
+/**
  * The hero, seen from a fixed isometric camera. Moved only with WASD; F switches to flying through walls
  * for inspecting the level. Input actions are created in code, so the project needs no input assets.
  *
@@ -107,6 +126,20 @@ public:
 	void SetBaseDamage(float NewBaseDamage);
 	float GetAttackReach() const { return AttackReach; }
 
+	float GetBaseWalkSpeed() const { return BaseWalkSpeed; }
+	float GetBaseRunSpeed() const { return BaseRunSpeed; }
+	float GetEffectiveWalkSpeed() const;
+	float GetEffectiveRunSpeed() const;
+	float GetTotalMoveSpeedPercentBonus() const;
+	float GetTotalMoveSpeedFlatBonus() const;
+	float GetMoveSpeedMultiplier() const;
+
+	/** Sets or updates a named movement speed modifier (e.g. "Boots", "Weapon", "Ring1") and refreshes speeds. */
+	void SetMoveSpeedModifier(FName SourceId, const FGrimVaultMovementSpeedModifier& Modifier);
+	void SetMoveSpeedPercentBonus(FName SourceId, float PercentBonus);
+	void RemoveMoveSpeedModifier(FName SourceId);
+	void ClearMoveSpeedModifiers();
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -135,6 +168,7 @@ private:
 	void ReloadLevel();
 
 	void ApplySpeeds();
+	float ComputeEffectiveGroundSpeed(float BaseSpeed) const;
 	void ApplyCamera();
 
 	UPROPERTY(VisibleAnywhere, Category = "Camera")
@@ -177,6 +211,28 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Stats", meta = (ClampMin = "0.0"))
 	float BaseDamage = 15.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "50.0"))
+	float BaseWalkSpeed = 600.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "50.0"))
+	float BaseRunSpeed = 1000.0f;
+
+	/** Ground speed multiplier when moving purely sideways relative to facing (forward & backward stay 1.0). */
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "0.25", ClampMax = "1.0"))
+	float StrafeMoveSpeedMultiplier = 0.78f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "0.1", ClampMax = "1.0"))
+	float MinMoveSpeedMultiplier = 0.25f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "1.0"))
+	float MaxMoveSpeedMultiplier = 2.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "100.0"))
+	float BaseMaxAcceleration = 4200.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "100.0"))
+	float BaseBrakingDeceleration = 5600.0f;
 
 	/** Melee swing reach (center-to-center, in uu) and cleave half-angle (degrees). */
 	UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "50.0"))
@@ -252,6 +308,10 @@ private:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> DodgeMontage;
 
+	UPROPERTY(Transient)
+	TMap<FName, FGrimVaultMovementSpeedModifier> MoveSpeedModifiers;
+
+	float CurrentDirectionalSpeedMultiplier = 1.0f;
 	bool bAttacking = false;
 	bool bAttackHitApplied = false;
 	bool bAttackQueued = false;

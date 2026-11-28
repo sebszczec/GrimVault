@@ -18,6 +18,24 @@ namespace
 		FAnimationPoseData PoseData(Pose);
 		Sequence->GetAnimationPose(PoseData, FAnimExtractContext(Time, false, {}, true));
 	}
+
+	// Linear 1:1 up to SoftKnee so normal strides never slide, then smoothly compresses into MaxRate for high gear speed bonuses.
+	float ComputePlayRate(float RawRate, float MinRate, float SoftKnee, float MaxRate)
+	{
+		const float SafeMax = FMath::Max(MaxRate, MinRate);
+		const float SafeKnee = FMath::Clamp(SoftKnee, MinRate, SafeMax);
+		if (RawRate <= SafeKnee)
+		{
+			return FMath::Max(RawRate, MinRate);
+		}
+		const float Headroom = SafeMax - SafeKnee;
+		if (Headroom <= UE_KINDA_SMALL_NUMBER)
+		{
+			return SafeMax;
+		}
+		const float Excess = RawRate - SafeKnee;
+		return SafeKnee + Headroom * (Excess / (Excess + Headroom));
+	}
 }
 
 void FGrimVaultLocomotionNode::Update_AnyThread(const FAnimationUpdateContext& Context)
@@ -26,29 +44,35 @@ void FGrimVaultLocomotionNode::Update_AnyThread(const FAnimationUpdateContext& C
 	{
 		return;
 	}
-	const float DeltaTime = Context.GetDeltaTime() * (bBackward ? -1.0f : 1.0f);
-	IdleTime = FMath::Fmod(IdleTime + FMath::Abs(DeltaTime), static_cast<double>(Idle->GetPlayLength()));
+	const float AbsDt = Context.GetDeltaTime();
+	const float DeltaTime = AbsDt * (bBackward ? -1.0f : 1.0f);
+	IdleTime = FMath::Fmod(IdleTime + AbsDt, static_cast<double>(Idle->GetPlayLength()));
 
-	if (StrafeLeft && StrafeRight)
+	const float Sideways = FMath::Abs(Side);
+	const float TargetStrafe = Speed < 5.0f ? 0.0f : FMath::SmoothStep(0.40f, 0.85f, Sideways);
+	const float TargetLeft = (StrafeLeft && Side < 0.0f) ? TargetStrafe : 0.0f;
+	const float TargetRight = (StrafeRight && Side > 0.0f) ? TargetStrafe : 0.0f;
+
+	StrafeLeftWeight = FMath::FInterpTo(StrafeLeftWeight, TargetLeft, AbsDt, 12.0f);
+	StrafeRightWeight = FMath::FInterpTo(StrafeRightWeight, TargetRight, AbsDt, 12.0f);
+	if (StrafeLeftWeight < 0.001f)
 	{
-		// Full strafe from about 53 degrees off the facing, none within about 20 degrees.
-		const float Sideways = FMath::Abs(Side);
-		const float TargetWeight = Speed < 5.0f ? 0.0f : FMath::SmoothStep(0.35f, 0.8f, Sideways);
-		StrafeWeight = FMath::FInterpTo(StrafeWeight, TargetWeight, FMath::Abs(DeltaTime), 12.0f);
-		if (Speed >= 5.0f && (StrafeWeight < 0.05f || (Sideways > 0.5f && (Side > 0.0f) != bStrafeRight)))
-		{
-			bStrafeRight = Side > 0.0f;
-		}
-		if (StrafeWeight > 0.0f)
-		{
-			const UAnimSequence* Strafe = bStrafeRight ? StrafeRight : StrafeLeft;
-			const float StrafeRate = FMath::Clamp(Speed / StrafeSpeed, 0.6f, 1.65f);
-			StrafePhase = FMath::Frac(StrafePhase + FMath::Abs(DeltaTime) * StrafeRate / Strafe->GetPlayLength());
-		}
+		StrafeLeftWeight = 0.0f;
 	}
-	else
+	if (StrafeRightWeight < 0.001f)
 	{
-		StrafeWeight = 0.0f;
+		StrafeRightWeight = 0.0f;
+	}
+
+	if (StrafeLeft && StrafeLeftWeight > 0.0f)
+	{
+		const float LeftRate = ComputePlayRate(Speed / StrafeLeftSpeed, 0.6f, 1.85f, MaxStrafePlayRate);
+		StrafeLeftPhase = FMath::Frac(StrafeLeftPhase + AbsDt * LeftRate / StrafeLeft->GetPlayLength());
+	}
+	if (StrafeRight && StrafeRightWeight > 0.0f)
+	{
+		const float RightRate = ComputePlayRate(Speed / StrafeRightSpeed, 0.6f, 1.85f, MaxStrafePlayRate);
+		StrafeRightPhase = FMath::Frac(StrafeRightPhase + AbsDt * RightRate / StrafeRight->GetPlayLength());
 	}
 
 	if (Speed < 5.0f)
@@ -62,7 +86,7 @@ void FGrimVaultLocomotionNode::Update_AnyThread(const FAnimationUpdateContext& C
 	{
 		MoveWeight = FMath::Clamp(Speed / WalkSpeed, 0.0f, 1.0f);
 		RunAlpha = 1.0f;
-		const float PlayRate = FMath::Clamp(Speed / RunSpeed, 0.6f, 1.65f);
+		const float PlayRate = ComputePlayRate(Speed / RunSpeed, 0.6f, 1.75f, MaxLocomotionPlayRate);
 		Phase = FMath::Frac(Phase + DeltaTime * PlayRate / Run->GetPlayLength());
 		return;
 	}
@@ -76,8 +100,7 @@ void FGrimVaultLocomotionNode::Update_AnyThread(const FAnimationUpdateContext& C
 
 	const float CycleLength = FMath::Lerp(Walk->GetPlayLength(), Run->GetPlayLength(), RunAlpha);
 	const float NaturalSpeed = FMath::Lerp(WalkSpeed, RunSpeed, RunAlpha);
-	// Clamp play rate around the clip's natural stride speed to avoid treadmill sliding.
-	const float PlayRate = FMath::Clamp(Speed / NaturalSpeed, 0.6f, 1.65f);
+	const float PlayRate = ComputePlayRate(Speed / NaturalSpeed, 0.6f, 1.75f, MaxLocomotionPlayRate);
 	Phase = FMath::Frac(Phase + DeltaTime * PlayRate / CycleLength);
 }
 
@@ -109,12 +132,28 @@ void FGrimVaultLocomotionNode::Evaluate_AnyThread(FPoseContext& Output)
 			FAnimationRuntime::BlendTwoPosesTogetherInPlace(OutputData, FAnimationPoseData(RunPose), 1.0f - RunAlpha);
 		}
 	}
-	if (StrafeWeight > 0.0f && StrafeLeft && StrafeRight)
+	const float CombinedStrafe = FMath::Clamp(StrafeLeftWeight + StrafeRightWeight, 0.0f, 1.0f);
+	if (CombinedStrafe > 0.0f && (StrafeLeft || StrafeRight))
 	{
-		const UAnimSequence* Strafe = bStrafeRight ? StrafeRight : StrafeLeft;
 		FPoseContext StrafePose(Output);
-		SamplePose(Strafe, StrafePhase * Strafe->GetPlayLength(), StrafePose);
-		FAnimationRuntime::BlendTwoPosesTogetherInPlace(OutputData, FAnimationPoseData(StrafePose), 1.0f - StrafeWeight);
+		if (StrafeLeftWeight > 0.0f && StrafeRightWeight > 0.0f && StrafeLeft && StrafeRight)
+		{
+			SamplePose(StrafeLeft, StrafeLeftPhase * StrafeLeft->GetPlayLength(), StrafePose);
+			FPoseContext RightPose(Output);
+			SamplePose(StrafeRight, StrafeRightPhase * StrafeRight->GetPlayLength(), RightPose);
+			const float RightShare = StrafeRightWeight / (StrafeLeftWeight + StrafeRightWeight);
+			FAnimationPoseData StrafeData(StrafePose);
+			FAnimationRuntime::BlendTwoPosesTogetherInPlace(StrafeData, FAnimationPoseData(RightPose), 1.0f - RightShare);
+		}
+		else if (StrafeRightWeight > 0.0f && StrafeRight)
+		{
+			SamplePose(StrafeRight, StrafeRightPhase * StrafeRight->GetPlayLength(), StrafePose);
+		}
+		else if (StrafeLeft)
+		{
+			SamplePose(StrafeLeft, StrafeLeftPhase * StrafeLeft->GetPlayLength(), StrafePose);
+		}
+		FAnimationRuntime::BlendTwoPosesTogetherInPlace(OutputData, FAnimationPoseData(StrafePose), 1.0f - CombinedStrafe);
 	}
 	if (MoveWeight < 1.0f)
 	{
@@ -222,9 +261,12 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 	Locomotion.Run = Hero->Run;
 	Locomotion.StrafeLeft = Hero->StrafeLeft;
 	Locomotion.StrafeRight = Hero->StrafeRight;
-	Locomotion.StrafeSpeed = FMath::Max(Hero->StrafeSpeed, 1.0f);
+	Locomotion.StrafeLeftSpeed = FMath::Max(Hero->StrafeLeftSpeed, 1.0f);
+	Locomotion.StrafeRightSpeed = FMath::Max(Hero->StrafeRightSpeed, 1.0f);
 	Locomotion.WalkSpeed = Hero->WalkSpeed;
 	Locomotion.RunSpeed = FMath::Max(Hero->RunSpeed, Hero->WalkSpeed + 1.0f);
+	Locomotion.MaxLocomotionPlayRate = Hero->MaxLocomotionPlayRate;
+	Locomotion.MaxStrafePlayRate = Hero->MaxStrafePlayRate;
 	// Speed in the clips' own units: a scaled-up body covers more ground per step.
 	const APawn* Pawn = InAnimInstance->TryGetPawnOwner();
 	const AGrimVaultCharacter* HeroChar = Cast<AGrimVaultCharacter>(Pawn);

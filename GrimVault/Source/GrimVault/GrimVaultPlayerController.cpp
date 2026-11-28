@@ -140,6 +140,27 @@ void AGrimVaultPlayerController::HeroSetDamage(float Value)
 	}
 }
 
+void AGrimVaultPlayerController::HeroSetMoveSpeedBonus(float PercentBonus)
+{
+	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
+	{
+		const FName DebugGearSource(TEXT("DebugGear"));
+		if (FMath::IsNearlyZero(PercentBonus))
+		{
+			Hero->RemoveMoveSpeedModifier(DebugGearSource);
+		}
+		else
+		{
+			Hero->SetMoveSpeedPercentBonus(DebugGearSource, PercentBonus);
+		}
+		UE_LOG(LogTemp, Log, TEXT("Hero move speed bonus set to %.1f%% -> Walk: %.1f uu/s, Run: %.1f uu/s (x%.2f)"),
+			Hero->GetTotalMoveSpeedPercentBonus() * 100.0f,
+			Hero->GetEffectiveWalkSpeed(),
+			Hero->GetEffectiveRunSpeed(),
+			Hero->GetMoveSpeedMultiplier());
+	}
+}
+
 void AGrimVaultPlayerController::OnPrimaryAttack()
 {
 	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
