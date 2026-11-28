@@ -14,6 +14,7 @@ struct FInputActionValue;
  * Action-RPG controls with a visible cursor (the hero faces it): WASD movement lives on AGrimVaultCharacter;
  * Left Mouse Button triggers the primary Sword Attack slot with soft auto-aim towards the cursor;
  * Right Mouse Button performs a Roll Dodge in the WASD input direction (or facing direction).
+ * Xbox gamepad: left stick moves, right stick aims, RT / X attack, RB / B dodge.
  */
 UCLASS()
 class GRIMVAULT_API AGrimVaultPlayerController : public APlayerController
@@ -22,6 +23,9 @@ class GRIMVAULT_API AGrimVaultPlayerController : public APlayerController
 
 public:
 	AGrimVaultPlayerController();
+
+	/** True once a gamepad was the last device used (until the mouse moves or clicks): the hero aims with the sticks and the cursor hides. */
+	bool IsUsingGamepad() const { return bUsingGamepad; }
 
 	/** Debug console helpers to test HUD orb fill levels. */
 	UFUNCTION(Exec)
@@ -55,6 +59,10 @@ protected:
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
 private:
+	void SetUsingGamepad(bool bUsing);
+
+	bool bUsingGamepad = false;
+
 	/** Left button / primary slot: the hero attacks towards the cursor with soft auto-aim. */
 	void OnPrimaryAttack();
 	/** Right button: the hero performs a roll dodge in the WASD direction (or facing direction). */

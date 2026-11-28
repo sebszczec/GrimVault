@@ -67,14 +67,23 @@ public:
 	bool GetCursorGroundPoint(FVector& OutPoint) const;
 
 	/**
+	 * The point the hero aims at: the cursor with mouse and keyboard; with a gamepad the right stick direction,
+	 * else the left stick direction. False if there is nothing to aim at.
+	 */
+	bool GetAimPoint(FVector& OutPoint) const;
+
+	/** A gamepad stick as a normalized 2D world direction in camera space (up = away from the camera), or zero inside the dead zone. */
+	FVector GetStickDirection(const FKey& XKey, const FKey& YKey) const;
+
+	/**
 	 * Returns the nearest alive enemy within AutoAimRange towards the cursor (within AutoAimHalfAngle or close),
 	 * or a far point towards the cursor if none.
 	 */
 	FVector FindAttackTarget() const;
 
 	/**
-	 * Returns the current normalized 2D movement direction from WASD keys in camera space,
-	 * or zero if no movement key is pressed.
+	 * Returns the current normalized 2D movement direction from WASD keys or the left stick in camera space,
+	 * or zero if there is no movement input.
 	 */
 	FVector GetMoveInputDirection() const;
 

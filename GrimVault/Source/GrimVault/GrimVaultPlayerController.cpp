@@ -13,6 +13,12 @@
 #include "InputAction.h"
 #include "InputMappingContext.h"
 
+namespace
+{
+	// Analog value above which a gamepad key counts as deliberate input rather than drift.
+	constexpr float GamepadActivityThreshold = 0.35f;
+}
+
 AGrimVaultPlayerController::AGrimVaultPlayerController()
 {
 	bShowMouseCursor = true;
@@ -37,6 +43,8 @@ void AGrimVaultPlayerController::SetupInputComponent()
 
 	InputContext = NewObject<UInputMappingContext>(this);
 	InputContext->MapKey(PrimaryAttackAction, EKeys::LeftMouseButton);
+	InputContext->MapKey(PrimaryAttackAction, EKeys::Gamepad_RightTrigger);
+	InputContext->MapKey(PrimaryAttackAction, EKeys::Gamepad_FaceButton_Left);
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
@@ -51,12 +59,40 @@ void AGrimVaultPlayerController::SetupInputComponent()
 bool AGrimVaultPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
 	const bool bHandled = Super::InputKey(Params);
-	if (Params.Key == EKeys::RightMouseButton && (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick))
+
+	// The last device used decides how the hero aims, and whether the cursor shows.
+	if (Params.Key.IsGamepadKey())
+	{
+		// Analog keys report every frame; ignore stick drift.
+		const bool bReal = Params.Key.IsAnalog() ? FMath::Abs(Params.AmountDepressed) > GamepadActivityThreshold : Params.Event == IE_Pressed;
+		if (bReal)
+		{
+			SetUsingGamepad(true);
+		}
+	}
+	else if (Params.Key.IsMouseButton() || Params.Key == EKeys::MouseX || Params.Key == EKeys::MouseY)
+	{
+		SetUsingGamepad(false);
+	}
+
+	const bool bDodgeKey = Params.Key == EKeys::RightMouseButton
+		|| Params.Key == EKeys::Gamepad_RightShoulder
+		|| Params.Key == EKeys::Gamepad_FaceButton_Right;
+	if (bDodgeKey && (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick))
 	{
 		OnDodge();
 		return true;
 	}
 	return bHandled;
+}
+
+void AGrimVaultPlayerController::SetUsingGamepad(bool bUsing)
+{
+	if (bUsingGamepad != bUsing)
+	{
+		bUsingGamepad = bUsing;
+		bShowMouseCursor = !bUsing;
+	}
 }
 
 void AGrimVaultPlayerController::ToggleEnemyAIDebug()

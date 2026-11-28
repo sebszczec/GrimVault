@@ -34,6 +34,22 @@ Sterowanie w stylu Diablo/ARPG (wszystkie akcje Enhanced Input tworzone w C++):
 | Tryb latania | **F** | Przełącza kolizję i `MOVE_Flying` (`Q/E` góra/dół, `1500` / `4000 uu/s`). Przerywa aktywny unik; wrogowie ignorują gracza w trybie latania. |
 | Przebudowa lochu | **R** | Czyści wrogów, przebudowuje poziom z `.level.json`, ustawia gracza na starcie i spawnuje nowe jednostki. |
 
+### Gamepad (układ Xbox)
+
+Ostatnio użyte urządzenie decyduje o celowaniu: ruch/przycisk gamepada ukrywa kursor i włącza celowanie stickiem, ruch lub klik myszy przywraca kursor (`AGrimVaultPlayerController::IsUsingGamepad()`, `AGrimVaultCharacter::GetAimPoint()`).
+
+| Akcja | Gamepad |
+|---|---|
+| Ruch (względem kamery) | **Lewy drążek** |
+| Celowanie / obrót | **Prawy drążek** (bez niego bohater patrzy w stronę ruchu) |
+| Atak (przytrzymanie = kolejne cięcia) | **RT** lub **X** |
+| Unik | **RB** lub **B** |
+| Bieg (przytrzymaj) | **LB** |
+| Skok | **A** |
+| Tryb latania / góra-dół | **Y** / **D-pad ←→** |
+| Zoom kamery | **D-pad ↑↓** |
+| Widok mapy | **Select (Back)** |
+
 ---
 
 ## 3. Statystyki i walka (Damage)

@@ -23,6 +23,7 @@
 #include "GrimVaultEnemy.h"
 #include "GrimVaultGameModeBase.h"
 #include "GrimVaultHeroAnimInstance.h"
+#include "GrimVaultPlayerController.h"
 #include "GrimVaultWeaponData.h"
 #include "InputAction.h"
 #include "InputCoreTypes.h"
@@ -39,6 +40,9 @@ namespace
 	constexpr float MinArmLength = 800.0f;
 	constexpr float MaxArmLength = 3000.0f;
 	constexpr float OverviewArmLength = 14000.0f;
+
+	// Stick radius below which a gamepad stick counts as released.
+	constexpr float GamepadDeadZone = 0.25f;
 
 	// Isometric view: looking down at 55 degrees, rotated 45 degrees so the grid reads as diamonds.
 	const FRotator CameraRotation(-55.0f, 45.0f, 0.0f);
@@ -465,7 +469,7 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 	if (!bDodging && !bAttacking && !bFlying && IsAlive())
 	{
 		FVector CursorPoint;
-		if (GetCursorGroundPoint(CursorPoint))
+		if (GetAimPoint(CursorPoint))
 		{
 			FVector ToCursor = CursorPoint - GetActorLocation();
 			ToCursor.Z = 0.0;
@@ -752,13 +756,52 @@ bool AGrimVaultCharacter::GetCursorGroundPoint(FVector& OutPoint) const
 	return true;
 }
 
+FVector AGrimVaultCharacter::GetStickDirection(const FKey& XKey, const FKey& YKey) const
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController)
+	{
+		return FVector::ZeroVector;
+	}
+	const float X = PlayerController->GetInputAnalogKeyState(XKey);
+	const float Y = PlayerController->GetInputAnalogKeyState(YKey);
+	if (FMath::Square(X) + FMath::Square(Y) < FMath::Square(GamepadDeadZone))
+	{
+		return FVector::ZeroVector;
+	}
+	// Same mapping as WASD: stick up walks "up" the screen.
+	const FRotationMatrix RotMatrix(FRotator(0.0f, CameraRotation.Yaw, 0.0f));
+	return (RotMatrix.GetUnitAxis(EAxis::X) * Y + RotMatrix.GetUnitAxis(EAxis::Y) * X).GetSafeNormal2D();
+}
+
+bool AGrimVaultCharacter::GetAimPoint(FVector& OutPoint) const
+{
+	const AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController());
+	if (!PlayerController || !PlayerController->IsUsingGamepad())
+	{
+		return GetCursorGroundPoint(OutPoint);
+	}
+	// Right stick aims; without it the hero faces where the left stick walks.
+	FVector Dir = GetStickDirection(EKeys::Gamepad_RightX, EKeys::Gamepad_RightY);
+	if (Dir.IsNearlyZero())
+	{
+		Dir = GetMoveInputDirection();
+	}
+	if (Dir.IsNearlyZero())
+	{
+		return false;
+	}
+	OutPoint = GetActorLocation() + Dir * 1000.0;
+	return true;
+}
+
 FVector AGrimVaultCharacter::FindAttackTarget() const
 {
 	const FVector HeroLoc = GetActorLocation();
 	// Aim at the cursor; the hero's own facing lags behind it while turning.
 	FVector Forward2D = GetActorForwardVector().GetSafeNormal2D();
 	FVector CursorPoint;
-	if (GetCursorGroundPoint(CursorPoint))
+	if (GetAimPoint(CursorPoint))
 	{
 		const FVector ToCursor = (CursorPoint - HeroLoc).GetSafeNormal2D();
 		if (!ToCursor.IsNearlyZero())
@@ -826,7 +869,7 @@ FVector AGrimVaultCharacter::GetMoveInputDirection() const
 		- (PlayerController->IsInputKeyDown(EKeys::A) ? 1.0f : 0.0f);
 	if (FMath::IsNearlyZero(ForwardInput) && FMath::IsNearlyZero(RightInput))
 	{
-		return FVector::ZeroVector;
+		return GetStickDirection(EKeys::Gamepad_LeftX, EKeys::Gamepad_LeftY);
 	}
 	const FRotator Yaw(0.0f, CameraRotation.Yaw, 0.0f);
 	const FRotationMatrix RotMatrix(Yaw);
@@ -981,13 +1024,32 @@ void AGrimVaultCharacter::CreateInput()
 	MapMove(EKeys::D, false, false);
 	MapMove(EKeys::A, false, true);
 
+	// Xbox layout: left stick walks (X = right, Y = up, like the keys above); the right stick aims, attack and
+	// dodge live on the controller (RT / X attack, RB / B roll).
+	UInputModifierDeadZone* StickDeadZone = NewObject<UInputModifierDeadZone>(this);
+	StickDeadZone->LowerThreshold = GamepadDeadZone;
+	InputContext->MapKey(MoveAction, EKeys::Gamepad_Left2D).Modifiers.Add(StickDeadZone);
+
 	InputContext->MapKey(VerticalAction, EKeys::E);
 	InputContext->MapKey(VerticalAction, EKeys::Q).Modifiers.Add(NewObject<UInputModifierNegate>(this));
+	InputContext->MapKey(VerticalAction, EKeys::Gamepad_DPad_Right);
+	InputContext->MapKey(VerticalAction, EKeys::Gamepad_DPad_Left).Modifiers.Add(NewObject<UInputModifierNegate>(this));
 	InputContext->MapKey(ZoomAction, EKeys::MouseWheelAxis);
+	// A held D-pad key fires every frame, so scale it down to a gentle zoom.
+	UInputModifierScalar* DPadZoomScale = NewObject<UInputModifierScalar>(this);
+	DPadZoomScale->Scalar = FVector(0.05);
+	InputContext->MapKey(ZoomAction, EKeys::Gamepad_DPad_Up).Modifiers.Add(DPadZoomScale);
+	UInputModifierScalar* DPadZoomOutScale = NewObject<UInputModifierScalar>(this);
+	DPadZoomOutScale->Scalar = FVector(-0.05);
+	InputContext->MapKey(ZoomAction, EKeys::Gamepad_DPad_Down).Modifiers.Add(DPadZoomOutScale);
 	InputContext->MapKey(JumpAction, EKeys::SpaceBar);
+	InputContext->MapKey(JumpAction, EKeys::Gamepad_FaceButton_Bottom);
 	InputContext->MapKey(FastAction, EKeys::LeftShift);
+	InputContext->MapKey(FastAction, EKeys::Gamepad_LeftShoulder);
 	InputContext->MapKey(FlyAction, EKeys::F);
+	InputContext->MapKey(FlyAction, EKeys::Gamepad_FaceButton_Top);
 	InputContext->MapKey(OverviewAction, EKeys::M);
+	InputContext->MapKey(OverviewAction, EKeys::Gamepad_Special_Left);
 	InputContext->MapKey(ReloadAction, EKeys::R);
 }
 
