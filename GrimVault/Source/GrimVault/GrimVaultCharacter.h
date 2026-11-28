@@ -24,7 +24,7 @@ struct FInputActionValue;
  *
  * The body is the Dragonsteel Warlord SK_Warlord scaled to dungeon proportions, animated by UGrimVaultHeroAnimInstance.
  * It holds a weapon (UGrimVaultWeaponData) in the "weapon_r" socket (starts with DA_Sword_01; 1/2/3 weapon
- * switching is disabled). Left Mouse Button triggers Sword Attack along the facing direction with soft auto-aim
+ * switching is disabled). Left Mouse Button triggers Sword Attack towards the cursor with soft auto-aim
  * (held queues swings); Right Mouse Button performs a physical Roll Dodge in the WASD input direction
  * (or facing direction, and can dodge-cancel an active swing).
  * A weapon with AttackEffects (sword 1: lightning, sword 2: frost) plays them on the blade during a swing, with a flickering light.
@@ -44,9 +44,12 @@ public:
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void NotifyControllerChanged() override;
 
+	/** Projects the mouse cursor onto the horizontal plane through the hero. False if there is no cursor or ray. */
+	bool GetCursorGroundPoint(FVector& OutPoint) const;
+
 	/**
-	 * Returns the nearest alive enemy within AutoAimRange in front of the hero (within AutoAimHalfAngle or close),
-	 * or a far point straight ahead if none.
+	 * Returns the nearest alive enemy within AutoAimRange towards the cursor (within AutoAimHalfAngle or close),
+	 * or a far point towards the cursor if none.
 	 */
 	FVector FindAttackTarget() const;
 

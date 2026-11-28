@@ -26,8 +26,8 @@ void FGrimVaultLocomotionNode::Update_AnyThread(const FAnimationUpdateContext& C
 	{
 		return;
 	}
-	const float DeltaTime = Context.GetDeltaTime();
-	IdleTime = FMath::Fmod(IdleTime + DeltaTime, static_cast<double>(Idle->GetPlayLength()));
+	const float DeltaTime = Context.GetDeltaTime() * (bBackward ? -1.0f : 1.0f);
+	IdleTime = FMath::Fmod(IdleTime + FMath::Abs(DeltaTime), static_cast<double>(Idle->GetPlayLength()));
 
 	if (Speed < 5.0f)
 	{
@@ -201,6 +201,21 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 	const USkeletalMeshComponent* Body = InAnimInstance->GetSkelMeshComponent();
 	const float MeshScale = Body ? FMath::Max(Body->GetComponentScale().Z, UE_KINDA_SMALL_NUMBER) : 1.0f;
 	Locomotion.Speed = Pawn ? Pawn->GetVelocity().Size2D() / MeshScale : 0.0f;
+	if (Locomotion.Speed >= 5.0f)
+	{
+		// Hysteresis around 90 degrees, so a sideways step does not flip the cycle every frame.
+		const FVector Velocity2D = Pawn ? Pawn->GetVelocity().GetSafeNormal2D() : FVector::ZeroVector;
+		const FVector Forward2D = Pawn ? Pawn->GetActorForwardVector().GetSafeNormal2D() : FVector::ZeroVector;
+		const double Dot = FVector::DotProduct(Velocity2D, Forward2D);
+		if (Dot < -0.15)
+		{
+			Locomotion.bBackward = true;
+		}
+		else if (Dot > 0.15)
+		{
+			Locomotion.bBackward = false;
+		}
+	}
 }
 
 void FGrimVaultHeroAnimProxy::GetCustomNodes(TArray<FAnimNode_Base*>& OutNodes)

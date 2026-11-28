@@ -11,8 +11,8 @@ class UInputMappingContext;
 struct FInputActionValue;
 
 /**
- * Action-RPG controls with hidden cursor (game-only input): WASD movement lives on AGrimVaultCharacter;
- * Left Mouse Button triggers the primary Sword Attack slot with soft auto-aim in the facing direction;
+ * Action-RPG controls with a visible cursor (the hero faces it): WASD movement lives on AGrimVaultCharacter;
+ * Left Mouse Button triggers the primary Sword Attack slot with soft auto-aim towards the cursor;
  * Right Mouse Button performs a Roll Dodge in the WASD input direction (or facing direction).
  */
 UCLASS()
@@ -52,7 +52,7 @@ protected:
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
 private:
-	/** Left button / primary slot: the hero attacks along facing direction with soft auto-aim. */
+	/** Left button / primary slot: the hero attacks towards the cursor with soft auto-aim. */
 	void OnPrimaryAttack();
 	/** Right button: the hero performs a roll dodge in the WASD direction (or facing direction). */
 	void OnDodge();

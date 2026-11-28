@@ -15,14 +15,17 @@
 
 AGrimVaultPlayerController::AGrimVaultPlayerController()
 {
-	bShowMouseCursor = false;
+	bShowMouseCursor = true;
 }
 
 void AGrimVaultPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
-	SetInputMode(FInputModeGameOnly());
+	FInputModeGameAndUI InputMode;
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockInFullscreen);
+	InputMode.SetHideCursorDuringCapture(false);
+	SetInputMode(InputMode);
 }
 
 void AGrimVaultPlayerController::SetupInputComponent()

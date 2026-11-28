@@ -14,6 +14,7 @@ class UAnimSequence;
 /**
  * Idle, walk and run chosen by ground speed. Walk and run share one phase, so the feet stay in step
  * while blending between them, and play faster or slower to match the actual speed.
+ * Moving backwards plays the same cycle in reverse.
  */
 struct FGrimVaultLocomotionNode : public FAnimNode_Base
 {
@@ -25,6 +26,8 @@ struct FGrimVaultLocomotionNode : public FAnimNode_Base
 	float RunSpeed = 405.0f;
 	/** Current ground speed, set every frame by the proxy. */
 	float Speed = 0.0f;
+	/** Moving away from where the hero faces: the walk/run cycle plays in reverse. Set every frame by the proxy. */
+	bool bBackward = false;
 
 	virtual void Update_AnyThread(const FAnimationUpdateContext& Context) override;
 	virtual void Evaluate_AnyThread(FPoseContext& Output) override;

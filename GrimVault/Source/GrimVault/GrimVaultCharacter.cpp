@@ -103,7 +103,8 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	bUseControllerRotationRoll = false;
 
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
-	Movement->bOrientRotationToMovement = true;
+	// The hero faces the mouse cursor (see Tick), not the walking direction.
+	Movement->bOrientRotationToMovement = false;
 	Movement->RotationRate = FRotator(0.0f, 1140.0f, 0.0f);
 	Movement->JumpZVelocity = 600.0f;
 	Movement->AirControl = 0.4f;
@@ -364,6 +365,24 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	if (!bDodging && !bAttacking && !bFlying && IsAlive())
+	{
+		FVector CursorPoint;
+		if (GetCursorGroundPoint(CursorPoint))
+		{
+			FVector ToCursor = CursorPoint - GetActorLocation();
+			ToCursor.Z = 0.0;
+			// Skip a cursor right on top of the hero: the yaw would jitter.
+			if (ToCursor.SizeSquared() > FMath::Square(50.0))
+			{
+				const FRotator Current = GetActorRotation();
+				const FRotator Target(0.0f, ToCursor.Rotation().Yaw, 0.0f);
+				const float TurnRate = GetCharacterMovement()->RotationRate.Yaw;
+				SetActorRotation(FMath::RInterpConstantTo(Current, Target, DeltaSeconds, TurnRate));
+			}
+		}
+	}
+
 	if (bAttacking && !bAttackHitApplied && AttackMontage)
 	{
 		const float Length = AttackMontage->GetPlayLength();
@@ -536,7 +555,6 @@ void AGrimVaultCharacter::FinishDodge(bool bApplyCooldown)
 	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
 	{
 		Movement->StopMovementImmediately();
-		Movement->bOrientRotationToMovement = true;
 		Movement->MaxAcceleration = SavedMaxAcceleration;
 		ApplySpeeds();
 	}
@@ -586,10 +604,53 @@ float AGrimVaultCharacter::GetDodgeCooldownRemaining() const
 	return FMath::Max(0.0f, static_cast<float>(NextDodgeAllowedTime - World->GetTimeSeconds()));
 }
 
+bool AGrimVaultCharacter::GetCursorGroundPoint(FVector& OutPoint) const
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController)
+	{
+		return false;
+	}
+	float MouseX = 0.0f;
+	float MouseY = 0.0f;
+	if (!PlayerController->GetMousePosition(MouseX, MouseY))
+	{
+		return false;
+	}
+	FVector RayOrigin;
+	FVector RayDirection;
+	if (!PlayerController->DeprojectScreenPositionToWorld(MouseX, MouseY, RayOrigin, RayDirection))
+	{
+		return false;
+	}
+	// A horizontal plane through the hero, not level geometry: walls and doors must not bend the aim.
+	if (FMath::Abs(RayDirection.Z) < UE_KINDA_SMALL_NUMBER)
+	{
+		return false;
+	}
+	const double Distance = (GetActorLocation().Z - RayOrigin.Z) / RayDirection.Z;
+	if (Distance < 0.0)
+	{
+		return false;
+	}
+	OutPoint = RayOrigin + RayDirection * Distance;
+	return true;
+}
+
 FVector AGrimVaultCharacter::FindAttackTarget() const
 {
 	const FVector HeroLoc = GetActorLocation();
+	// Aim at the cursor; the hero's own facing lags behind it while turning.
 	FVector Forward2D = GetActorForwardVector().GetSafeNormal2D();
+	FVector CursorPoint;
+	if (GetCursorGroundPoint(CursorPoint))
+	{
+		const FVector ToCursor = (CursorPoint - HeroLoc).GetSafeNormal2D();
+		if (!ToCursor.IsNearlyZero())
+		{
+			Forward2D = ToCursor;
+		}
+	}
 	if (Forward2D.IsNearlyZero())
 	{
 		Forward2D = FVector::ForwardVector;
