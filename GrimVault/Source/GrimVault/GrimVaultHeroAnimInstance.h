@@ -14,20 +14,26 @@ class UAnimSequence;
 /**
  * Idle, walk and run chosen by ground speed. Walk and run share one phase, so the feet stay in step
  * while blending between them, and play faster or slower to match the actual speed.
- * Moving backwards plays the same cycle in reverse.
+ * Moving backwards plays the same cycle in reverse; moving sideways blends in the strafe clips.
  */
 struct FGrimVaultLocomotionNode : public FAnimNode_Base
 {
 	const UAnimSequence* Idle = nullptr;
 	const UAnimSequence* Walk = nullptr;
 	const UAnimSequence* Run = nullptr;
+	const UAnimSequence* StrafeLeft = nullptr;
+	const UAnimSequence* StrafeRight = nullptr;
 	/** Ground speeds (uu/s) at which the walk and run clips play at rate 1. */
 	float WalkSpeed = 135.0f;
 	float RunSpeed = 405.0f;
+	/** Ground speed (uu/s) at which the strafe clips play at rate 1. */
+	float StrafeSpeed = 200.0f;
 	/** Current ground speed, set every frame by the proxy. */
 	float Speed = 0.0f;
 	/** Moving away from where the hero faces: the walk/run cycle plays in reverse. Set every frame by the proxy. */
 	bool bBackward = false;
+	/** Share of the motion that is sideways relative to the facing: -1 = straight left, 1 = straight right. */
+	float Side = 0.0f;
 
 	virtual void Update_AnyThread(const FAnimationUpdateContext& Context) override;
 	virtual void Evaluate_AnyThread(FPoseContext& Output) override;
@@ -40,6 +46,12 @@ private:
 	float MoveWeight = 0.0f;
 	/** 0 = walk, 1 = run. */
 	float RunAlpha = 0.0f;
+	/** Position in the strafe cycle, 0..1. */
+	double StrafePhase = 0.0;
+	/** 0 = walk/run cycle only, 1 = strafe clip only; follows Side smoothly. */
+	float StrafeWeight = 0.0f;
+	/** Which strafe clip is playing; only switched while it is faded out (or on a quick reversal). */
+	bool bStrafeRight = false;
 };
 
 /** Post-processes the final pose in component space to keep pelvis XY centered for idle/locomotion/dodge while allowing natural sway during attacks. */
@@ -95,6 +107,17 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Locomotion")
 	TObjectPtr<UAnimSequence> Run;
+
+	/** Moving sideways relative to the facing: blended in by how sideways the motion is. */
+	UPROPERTY(EditAnywhere, Category = "Locomotion")
+	TObjectPtr<UAnimSequence> StrafeLeft;
+
+	UPROPERTY(EditAnywhere, Category = "Locomotion")
+	TObjectPtr<UAnimSequence> StrafeRight;
+
+	/** Ground speed (uu/s) the strafe clips were made for; they play faster or slower to match. */
+	UPROPERTY(EditAnywhere, Category = "Locomotion")
+	float StrafeSpeed = 200.0f;
 
 	/** Ground speed (uu/s) the walk clip was made for; it plays faster or slower to match. */
 	UPROPERTY(EditAnywhere, Category = "Locomotion")

@@ -29,6 +29,28 @@ void FGrimVaultLocomotionNode::Update_AnyThread(const FAnimationUpdateContext& C
 	const float DeltaTime = Context.GetDeltaTime() * (bBackward ? -1.0f : 1.0f);
 	IdleTime = FMath::Fmod(IdleTime + FMath::Abs(DeltaTime), static_cast<double>(Idle->GetPlayLength()));
 
+	if (StrafeLeft && StrafeRight)
+	{
+		// Full strafe from about 53 degrees off the facing, none within about 20 degrees.
+		const float Sideways = FMath::Abs(Side);
+		const float TargetWeight = Speed < 5.0f ? 0.0f : FMath::SmoothStep(0.35f, 0.8f, Sideways);
+		StrafeWeight = FMath::FInterpTo(StrafeWeight, TargetWeight, FMath::Abs(DeltaTime), 12.0f);
+		if (Speed >= 5.0f && (StrafeWeight < 0.05f || (Sideways > 0.5f && (Side > 0.0f) != bStrafeRight)))
+		{
+			bStrafeRight = Side > 0.0f;
+		}
+		if (StrafeWeight > 0.0f)
+		{
+			const UAnimSequence* Strafe = bStrafeRight ? StrafeRight : StrafeLeft;
+			const float StrafeRate = FMath::Clamp(Speed / StrafeSpeed, 0.6f, 1.65f);
+			StrafePhase = FMath::Frac(StrafePhase + FMath::Abs(DeltaTime) * StrafeRate / Strafe->GetPlayLength());
+		}
+	}
+	else
+	{
+		StrafeWeight = 0.0f;
+	}
+
 	if (Speed < 5.0f)
 	{
 		MoveWeight = 0.0f;
@@ -86,6 +108,13 @@ void FGrimVaultLocomotionNode::Evaluate_AnyThread(FPoseContext& Output)
 			SamplePose(Run, Phase * Run->GetPlayLength(), RunPose);
 			FAnimationRuntime::BlendTwoPosesTogetherInPlace(OutputData, FAnimationPoseData(RunPose), 1.0f - RunAlpha);
 		}
+	}
+	if (StrafeWeight > 0.0f && StrafeLeft && StrafeRight)
+	{
+		const UAnimSequence* Strafe = bStrafeRight ? StrafeRight : StrafeLeft;
+		FPoseContext StrafePose(Output);
+		SamplePose(Strafe, StrafePhase * Strafe->GetPlayLength(), StrafePose);
+		FAnimationRuntime::BlendTwoPosesTogetherInPlace(OutputData, FAnimationPoseData(StrafePose), 1.0f - StrafeWeight);
 	}
 	if (MoveWeight < 1.0f)
 	{
@@ -191,6 +220,9 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 	Locomotion.Idle = Hero->Idle;
 	Locomotion.Walk = Hero->Walk;
 	Locomotion.Run = Hero->Run;
+	Locomotion.StrafeLeft = Hero->StrafeLeft;
+	Locomotion.StrafeRight = Hero->StrafeRight;
+	Locomotion.StrafeSpeed = FMath::Max(Hero->StrafeSpeed, 1.0f);
 	Locomotion.WalkSpeed = Hero->WalkSpeed;
 	Locomotion.RunSpeed = FMath::Max(Hero->RunSpeed, Hero->WalkSpeed + 1.0f);
 	// Speed in the clips' own units: a scaled-up body covers more ground per step.
@@ -206,6 +238,8 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 		// Hysteresis around 90 degrees, so a sideways step does not flip the cycle every frame.
 		const FVector Velocity2D = Pawn ? Pawn->GetVelocity().GetSafeNormal2D() : FVector::ZeroVector;
 		const FVector Forward2D = Pawn ? Pawn->GetActorForwardVector().GetSafeNormal2D() : FVector::ZeroVector;
+		const FVector Right2D = Pawn ? Pawn->GetActorRightVector().GetSafeNormal2D() : FVector::ZeroVector;
+		Locomotion.Side = static_cast<float>(FVector::DotProduct(Velocity2D, Right2D));
 		const double Dot = FVector::DotProduct(Velocity2D, Forward2D);
 		if (Dot < -0.15)
 		{
@@ -233,6 +267,10 @@ UGrimVaultHeroAnimInstance::UGrimVaultHeroAnimInstance()
 	Idle = IdleAnim.Object;
 	Walk = WalkAnim.Object;
 	Run = RunAnim.Object;
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> StrafeLeftAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Strafe_Left.A_Warlord_Strafe_Left"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> StrafeRightAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Strafe_Right.A_Warlord_Strafe_Right"));
+	StrafeLeft = StrafeLeftAnim.Object;
+	StrafeRight = StrafeRightAnim.Object;
 }
 
 FAnimInstanceProxy* UGrimVaultHeroAnimInstance::CreateAnimInstanceProxy()
