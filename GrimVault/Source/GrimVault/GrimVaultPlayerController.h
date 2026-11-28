@@ -11,8 +11,9 @@ class UInputMappingContext;
 struct FInputActionValue;
 
 /**
- * Diablo-style controls: the mouse cursor is visible, and clicking (or holding) the left button
- * walks the hero to the point under the cursor along a path on the dungeon grid.
+ * Action-RPG controls with hidden cursor (game-only input): WASD movement lives on AGrimVaultCharacter;
+ * Left Mouse Button triggers the primary Sword Attack slot with soft auto-aim in the facing direction;
+ * Right Mouse Button performs a Roll Dodge in the WASD input direction (or facing direction).
  */
 UCLASS()
 class GRIMVAULT_API AGrimVaultPlayerController : public APlayerController
@@ -21,9 +22,6 @@ class GRIMVAULT_API AGrimVaultPlayerController : public APlayerController
 
 public:
 	AGrimVaultPlayerController();
-
-	/** Stops following the current path, e.g. when the player uses the keyboard. */
-	void CancelPath();
 
 	/** Debug console helpers to test HUD orb fill levels. */
 	UFUNCTION(Exec)
@@ -52,30 +50,16 @@ protected:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
-	virtual void PlayerTick(float DeltaTime) override;
 
 private:
-	void OnClickStarted();
-	void OnClickHeld();
-	bool IsCursorOverHUD() const;
-	/** Paths to the point under the cursor. */
-	void MoveToCursor();
-	/** Key 1 / HUD slot 1: the hero attacks towards the point under the cursor. */
-	void OnSkill1();
-	/** Right button: the hero performs a roll dodge towards the point under the cursor. */
+	/** Left button / primary slot: the hero attacks along facing direction with soft auto-aim. */
+	void OnPrimaryAttack();
+	/** Right button: the hero performs a roll dodge in the WASD direction (or facing direction). */
 	void OnDodge();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> InputContext;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> ClickAction;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> Skill1Action;
-
-	TArray<FVector> Path;
-	int32 PathIndex = 0;
-	/** World time of the last re-path while the button is held. */
-	double LastPathTime = -1.0;
+	TObjectPtr<UInputAction> PrimaryAttackAction;
 };

@@ -13,8 +13,9 @@ class UTexture2D;
 
 /**
  * Canvas HUD, no widget assets: FPS counter (top-left), explored minimap (top-right),
- * and a demonic Diablo-style bottom action dock (Health orb on the left, 5 skill slots
- * in the centre with Sword Attack in slot 1, Mana orb on the right).
+ * and a demonic Diablo-style bottom action dock (Health orb on the left with always-on HP readout,
+ * LMB Sword Attack slot, 5 empty skill slots 1-5 in the centre, RMB Roll Dodge slot,
+ * and Mana orb on the right with always-on Mana readout).
  */
 UCLASS()
 class GRIMVAULT_API AGrimVaultHUD : public AHUD
@@ -25,12 +26,6 @@ public:
 	AGrimVaultHUD();
 
 	virtual void DrawHUD() override;
-
-	/** True when ScreenPos lies over the bottom action bar, resource orbs, or minimap. */
-	bool IsPointOverHUD(const FVector2D& ScreenPos) const;
-
-	/** Returns the hovered skill slot index (0..4) or -1 if ScreenPos is outside all slots. */
-	int32 GetSkillSlotAtPoint(const FVector2D& ScreenPos) const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -43,10 +38,13 @@ private:
 		float FrameSize = 0.0f;
 		float SlotSize = 0.0f;
 		float SlotGap = 0.0f;
+		float MouseSlotSize = 0.0f;
 		float BarWidth = 0.0f;
 		float BarHeight = 0.0f;
 		FVector2D BarPos = FVector2D::ZeroVector;
 		FVector2D SlotsOrigin = FVector2D::ZeroVector;
+		FVector2D LeftMouseSlotPos = FVector2D::ZeroVector;
+		FVector2D RightMouseSlotPos = FVector2D::ZeroVector;
 		FVector2D HealthCenter = FVector2D::ZeroVector;
 		FVector2D ManaCenter = FVector2D::ZeroVector;
 		FVector2D LeftChainPos = FVector2D::ZeroVector;
@@ -60,8 +58,8 @@ private:
 	void DrawFps(float Scale);
 	void DrawMinimap(float Scale);
 	void DrawActionBar(float Scale);
-	void DrawOrbTooltip(const FVector2D& OrbCenter, float OrbRadius, float Scale, const FString& Label, const FLinearColor& AccentColor);
-	void DrawSkillTooltip(const FVector2D& SlotCenter, float SlotTopY, float Scale, const FString& Label, const FLinearColor& AccentColor);
+	void DrawMouseSlot(const FVector2D& Pos, float Size, float Scale, UTexture2D* Icon,
+		const FString& FallbackText, const FString& KeyLabel, bool bActive, float CooldownFrac);
 	/** Resets the explored cells and re-reads the torch cells after a rebuild. */
 	void ResetMap(const ADungeonLevelActor& Dungeon);
 
@@ -102,6 +100,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> SkillSwordAttackTex;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> SkillRollDodgeTex;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> OrbGlassOverlayTex;

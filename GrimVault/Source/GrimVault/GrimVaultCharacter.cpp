@@ -23,9 +23,9 @@
 #include "GrimVaultEnemy.h"
 #include "GrimVaultGameModeBase.h"
 #include "GrimVaultHeroAnimInstance.h"
-#include "GrimVaultPlayerController.h"
 #include "GrimVaultWeaponData.h"
 #include "InputAction.h"
+#include "InputCoreTypes.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
 #include "NiagaraComponent.h"
@@ -74,6 +74,19 @@ namespace
 		TEXT("/Game/Characters/Weapons/DA_Sword_02.DA_Sword_02"),
 		TEXT("/Game/Characters/Weapons/DA_Sword_03.DA_Sword_03"),
 	};
+
+	bool IsBlockedByClosedDoor(UWorld* World, const FVector& Start, const FVector& End)
+	{
+		const FVector Dir = End - Start;
+		for (TActorIterator<AGrimVaultDoor> DoorIt(World); DoorIt; ++DoorIt)
+		{
+			if (DoorIt->IsClosed() && FMath::LineBoxIntersection(DoorIt->GetDoorwayBox(), Start, End, Dir))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
 }
 
 FRotator AGrimVaultCharacter::GetPlayCameraRotation()
@@ -395,10 +408,6 @@ void AGrimVaultCharacter::Attack(const FVector& Target)
 		{
 			bAttackQueued = true;
 			QueuedAttackTarget = Target;
-			if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
-			{
-				PlayerController->CancelPath();
-			}
 		}
 		return;
 	}
@@ -412,10 +421,6 @@ void AGrimVaultCharacter::Attack(const FVector& Target)
 		return;
 	}
 
-	if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
-	{
-		PlayerController->CancelPath();
-	}
 	GetCharacterMovement()->StopMovementImmediately();
 	FVector ToTarget = Target - GetActorLocation();
 	ToTarget.Z = 0.0;
@@ -446,10 +451,6 @@ void AGrimVaultCharacter::Dodge(const FVector& Target)
 			{
 				bDodgeQueued = true;
 				QueuedDodgeTarget = Target;
-				if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
-				{
-					PlayerController->CancelPath();
-				}
 			}
 		}
 		return;
@@ -465,10 +466,6 @@ void AGrimVaultCharacter::Dodge(const FVector& Target)
 			{
 				bDodgeQueued = true;
 				QueuedDodgeTarget = Target;
-				if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
-				{
-					PlayerController->CancelPath();
-				}
 			}
 			return;
 		}
@@ -501,11 +498,6 @@ void AGrimVaultCharacter::StartDodge(const FVector& Target, bool bFromBuffer)
 			AnimInstance->Montage_Stop(0.08f, AttackMontage);
 			AttackMontage = nullptr;
 		}
-	}
-
-	if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
-	{
-		PlayerController->CancelPath();
 	}
 
 	FVector Dir = Target - GetActorLocation();
@@ -594,6 +586,78 @@ float AGrimVaultCharacter::GetDodgeCooldownRemaining() const
 	return FMath::Max(0.0f, static_cast<float>(NextDodgeAllowedTime - World->GetTimeSeconds()));
 }
 
+FVector AGrimVaultCharacter::FindAttackTarget() const
+{
+	const FVector HeroLoc = GetActorLocation();
+	FVector Forward2D = GetActorForwardVector().GetSafeNormal2D();
+	if (Forward2D.IsNearlyZero())
+	{
+		Forward2D = FVector::ForwardVector;
+	}
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return HeroLoc + Forward2D * 10000.0;
+	}
+
+	const double CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(AutoAimHalfAngle));
+	const FVector TraceStart = HeroLoc + FVector(0.0, 0.0, 40.0);
+	double BestDist = TNumericLimits<double>::Max();
+	FVector BestTarget = HeroLoc + Forward2D * 10000.0;
+
+	for (TActorIterator<AGrimVaultEnemy> It(World); It; ++It)
+	{
+		const AGrimVaultEnemy* Enemy = *It;
+		if (!Enemy || Enemy->IsDead())
+		{
+			continue;
+		}
+		FVector ToEnemy = Enemy->GetActorLocation() - HeroLoc;
+		ToEnemy.Z = 0.0;
+		const double Dist = ToEnemy.Size();
+		if (Dist > AutoAimRange)
+		{
+			continue;
+		}
+		if (Dist > 190.0 && FVector::DotProduct(Forward2D, ToEnemy / Dist) < CosHalfAngle)
+		{
+			continue;
+		}
+		const FVector TraceEnd = Enemy->GetActorLocation() + FVector(0.0, 0.0, 40.0);
+		if (IsBlockedByClosedDoor(World, TraceStart, TraceEnd))
+		{
+			continue;
+		}
+		if (Dist < BestDist)
+		{
+			BestDist = Dist;
+			BestTarget = Enemy->GetActorLocation();
+		}
+	}
+	return BestTarget;
+}
+
+FVector AGrimVaultCharacter::GetMoveInputDirection() const
+{
+	const APlayerController* PlayerController = Cast<APlayerController>(GetController());
+	if (!PlayerController)
+	{
+		return FVector::ZeroVector;
+	}
+	const float ForwardInput = (PlayerController->IsInputKeyDown(EKeys::W) ? 1.0f : 0.0f)
+		- (PlayerController->IsInputKeyDown(EKeys::S) ? 1.0f : 0.0f);
+	const float RightInput = (PlayerController->IsInputKeyDown(EKeys::D) ? 1.0f : 0.0f)
+		- (PlayerController->IsInputKeyDown(EKeys::A) ? 1.0f : 0.0f);
+	if (FMath::IsNearlyZero(ForwardInput) && FMath::IsNearlyZero(RightInput))
+	{
+		return FVector::ZeroVector;
+	}
+	const FRotator Yaw(0.0f, CameraRotation.Yaw, 0.0f);
+	const FRotationMatrix RotMatrix(Yaw);
+	const FVector Dir = RotMatrix.GetUnitAxis(EAxis::X) * ForwardInput + RotMatrix.GetUnitAxis(EAxis::Y) * RightInput;
+	return Dir.GetSafeNormal2D();
+}
+
 void AGrimVaultCharacter::PerformAttackHit()
 {
 	UWorld* World = GetWorld();
@@ -637,17 +701,7 @@ void AGrimVaultCharacter::PerformAttackHit()
 		}
 
 		const FVector TraceEnd = Enemy->GetActorLocation() + FVector(0.0, 0.0, 40.0);
-		const FVector TraceDir = TraceEnd - TraceStart;
-		bool bBlocked = false;
-		for (TActorIterator<AGrimVaultDoor> DoorIt(World); DoorIt; ++DoorIt)
-		{
-			if (DoorIt->IsClosed() && FMath::LineBoxIntersection(DoorIt->GetDoorwayBox(), TraceStart, TraceEnd, TraceDir))
-			{
-				bBlocked = true;
-				break;
-			}
-		}
-		if (bBlocked)
+		if (IsBlockedByClosedDoor(World, TraceStart, TraceEnd))
 		{
 			continue;
 		}
@@ -785,11 +839,6 @@ void AGrimVaultCharacter::Move(const FInputActionValue& Value)
 	{
 		return;
 	}
-	// The keyboard takes over from a click-to-move path.
-	if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
-	{
-		PlayerController->CancelPath();
-	}
 	// Directions follow the camera, so W walks "up" the screen.
 	const FVector2D Axis = Value.Get<FVector2D>();
 	const FRotator Yaw(0.0f, CameraRotation.Yaw, 0.0f);
@@ -868,10 +917,6 @@ void AGrimVaultCharacter::ToggleOverview()
 
 void AGrimVaultCharacter::ReloadLevel()
 {
-	if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
-	{
-		PlayerController->CancelPath();
-	}
 	if (AGrimVaultGameModeBase* GameMode = GetWorld()->GetAuthGameMode<AGrimVaultGameModeBase>())
 	{
 		GameMode->RebuildDungeon(this);

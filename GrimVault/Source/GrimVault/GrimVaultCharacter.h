@@ -19,14 +19,14 @@ class UStaticMeshComponent;
 struct FInputActionValue;
 
 /**
- * The hero, seen from a fixed isometric camera. Moved by clicking (see AGrimVaultPlayerController)
- * or with WASD; F switches to flying through walls for inspecting the level. Input actions are
- * created in code, so the project needs no input assets.
+ * The hero, seen from a fixed isometric camera. Moved only with WASD; F switches to flying through walls
+ * for inspecting the level. Input actions are created in code, so the project needs no input assets.
  *
  * The body is the Dragonsteel Warlord SK_Warlord scaled to dungeon proportions, animated by UGrimVaultHeroAnimInstance.
  * It holds a weapon (UGrimVaultWeaponData) in the "weapon_r" socket (starts with DA_Sword_01; 1/2/3 weapon
- * switching is disabled). Key 1 (or HUD slot 1) triggers Sword Attack towards the cursor (held queues swings);
- * Right Mouse Button performs a physical Roll Dodge towards the cursor (can dodge-cancel an active swing).
+ * switching is disabled). Left Mouse Button triggers Sword Attack along the facing direction with soft auto-aim
+ * (held queues swings); Right Mouse Button performs a physical Roll Dodge in the WASD input direction
+ * (or facing direction, and can dodge-cancel an active swing).
  * A weapon with AttackEffects (sword 1: lightning, sword 2: frost) plays them on the blade during a swing, with a flickering light.
  */
 UCLASS()
@@ -45,6 +45,18 @@ public:
 	virtual void NotifyControllerChanged() override;
 
 	/**
+	 * Returns the nearest alive enemy within AutoAimRange in front of the hero (within AutoAimHalfAngle or close),
+	 * or a far point straight ahead if none.
+	 */
+	FVector FindAttackTarget() const;
+
+	/**
+	 * Returns the current normalized 2D movement direction from WASD keys in camera space,
+	 * or zero if no movement key is pressed.
+	 */
+	FVector GetMoveInputDirection() const;
+
+	/**
 	 * Turns towards Target and plays the held weapon's attack. While one is playing, a call in its
 	 * second half queues one more swing at Target (the latest target wins); earlier calls are ignored.
 	 */
@@ -52,12 +64,6 @@ public:
 
 	/** Performs a physical roll dodge towards Target, cancelling an active swing if needed. */
 	void Dodge(const FVector& Target);
-
-	/** Drops a queued swing, e.g. when the player clicks to move instead. */
-	void ClearQueuedAttack() { bAttackQueued = false; }
-
-	/** Drops a queued roll dodge, e.g. when the player clicks to move instead. */
-	void ClearQueuedDodge() { bDodgeQueued = false; }
 
 	/** True from the start of an attack until it starts blending out; the hero does not walk meanwhile. */
 	bool IsAttacking() const { return bAttacking; }
@@ -70,6 +76,9 @@ public:
 
 	/** Seconds remaining until the next dodge is allowed (0 if ready). */
 	float GetDodgeCooldownRemaining() const;
+
+	/** Total cooldown duration for Roll Dodge in seconds. */
+	float GetDodgeCooldownDuration() const { return DodgeCooldown; }
 
 	bool IsFlying() const { return bFlying; }
 	bool IsAlive() const { return Health > 0.0f; }
@@ -176,6 +185,13 @@ private:
 	/** Normalized montage progress (0..1) when the melee strike connects. */
 	UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "0.05", ClampMax = "0.95"))
 	float AttackHitFraction = 0.35f;
+
+	/** Soft auto-aim range and half-angle (degrees) in front of the hero for LMB attacks. */
+	UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "50.0"))
+	float AutoAimRange = 520.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "5.0", ClampMax = "180.0"))
+	float AutoAimHalfAngle = 60.0f;
 
 	/** Roll dodge montage clip played on RMB. */
 	UPROPERTY(EditAnywhere, Category = "Dodge")

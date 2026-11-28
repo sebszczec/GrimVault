@@ -2,8 +2,6 @@
 
 #include "GrimVaultPlayerController.h"
 
-#include "DungeonLevelActor.h"
-#include "DungeonPathfinder.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/LocalPlayer.h"
@@ -12,51 +10,30 @@
 #include "GrimVaultCharacter.h"
 #include "GrimVaultEnemy.h"
 #include "GrimVaultEnemyAIComponent.h"
-#include "GrimVaultGameModeBase.h"
-#include "GrimVaultHUD.h"
 #include "InputAction.h"
-#include "InputActionValue.h"
 #include "InputMappingContext.h"
-
-namespace
-{
-	/** How often the path is recomputed while the button is held, in seconds. */
-	constexpr double RepathInterval = 0.15;
-	/** Distance at which a waypoint counts as reached. */
-	constexpr double ArriveDistance = 40.0;
-	/** Hits below this height are on the floor; higher ones are on walls or props. */
-	constexpr double FloorHitHeight = 50.0;
-}
 
 AGrimVaultPlayerController::AGrimVaultPlayerController()
 {
-	bShowMouseCursor = true;
-	DefaultMouseCursor = EMouseCursor::Crosshairs;
+	bShowMouseCursor = false;
 }
 
 void AGrimVaultPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
-	FInputModeGameAndUI InputMode;
-	InputMode.SetHideCursorDuringCapture(false);
-	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	SetInputMode(InputMode);
+	SetInputMode(FInputModeGameOnly());
 }
 
 void AGrimVaultPlayerController::SetupInputComponent()
 {
 	Super::SetupInputComponent();
 
-	ClickAction = NewObject<UInputAction>(this);
-	ClickAction->ValueType = EInputActionValueType::Boolean;
-	Skill1Action = NewObject<UInputAction>(this);
-	Skill1Action->ValueType = EInputActionValueType::Boolean;
+	PrimaryAttackAction = NewObject<UInputAction>(this);
+	PrimaryAttackAction->ValueType = EInputActionValueType::Boolean;
 
 	InputContext = NewObject<UInputMappingContext>(this);
-	InputContext->MapKey(ClickAction, EKeys::LeftMouseButton);
-	InputContext->MapKey(Skill1Action, EKeys::One);
-	InputContext->MapKey(Skill1Action, EKeys::NumPadOne);
+	InputContext->MapKey(PrimaryAttackAction, EKeys::LeftMouseButton);
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
@@ -64,10 +41,8 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	}
 
 	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(InputComponent);
-	Input->BindAction(ClickAction, ETriggerEvent::Started, this, &AGrimVaultPlayerController::OnClickStarted);
-	Input->BindAction(ClickAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnClickHeld);
-	// Triggered fires every frame while held, so holding key 1 keeps queueing swings at the cursor.
-	Input->BindAction(Skill1Action, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnSkill1);
+	// Triggered fires every frame while held, so holding LMB keeps queueing swings.
+	Input->BindAction(PrimaryAttackAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnPrimaryAttack);
 }
 
 bool AGrimVaultPlayerController::InputKey(const FInputKeyEventArgs& Params)
@@ -162,29 +137,12 @@ void AGrimVaultPlayerController::HeroSetDamage(float Value)
 	}
 }
 
-bool AGrimVaultPlayerController::IsCursorOverHUD() const
+void AGrimVaultPlayerController::OnPrimaryAttack()
 {
-	const AGrimVaultHUD* GrimHUD = Cast<AGrimVaultHUD>(GetHUD());
-	double MouseX = 0.0;
-	double MouseY = 0.0;
-	return GrimHUD && GetMousePosition(MouseX, MouseY) && GrimHUD->IsPointOverHUD(FVector2D(MouseX, MouseY));
-}
-
-void AGrimVaultPlayerController::OnSkill1()
-{
-	AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn());
-	if (!Hero)
+	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
 	{
-		return;
+		Hero->Attack(Hero->FindAttackTarget());
 	}
-
-	FVector Target = Hero->GetActorLocation() + Hero->GetActorForwardVector() * 200.0f;
-	FHitResult Hit;
-	if (!IsCursorOverHUD() && GetHitResultUnderCursor(ECC_Visibility, false, Hit))
-	{
-		Target = Hit.ImpactPoint;
-	}
-	Hero->Attack(Target);
 }
 
 void AGrimVaultPlayerController::OnDodge()
@@ -195,107 +153,11 @@ void AGrimVaultPlayerController::OnDodge()
 		return;
 	}
 
-	FVector Target = Hero->GetActorLocation() + Hero->GetActorForwardVector() * 200.0f;
-	FHitResult Hit;
-	if (GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	FVector Dir = Hero->GetMoveInputDirection();
+	if (Dir.IsNearlyZero())
 	{
-		Target = Hit.ImpactPoint;
+		Dir = Hero->GetActorForwardVector().GetSafeNormal2D();
 	}
-	Hero->Dodge(Target);
-}
-
-void AGrimVaultPlayerController::OnClickStarted()
-{
-	const AGrimVaultHUD* GrimHUD = Cast<AGrimVaultHUD>(GetHUD());
-	double MouseX = 0.0;
-	double MouseY = 0.0;
-	if (GrimHUD && GetMousePosition(MouseX, MouseY))
-	{
-		const FVector2D MousePos(MouseX, MouseY);
-		if (GrimHUD->GetSkillSlotAtPoint(MousePos) == 0)
-		{
-			if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
-			{
-				Hero->Attack(Hero->GetActorLocation() + Hero->GetActorForwardVector() * 200.0f);
-			}
-			return;
-		}
-		if (GrimHUD->IsPointOverHUD(MousePos))
-		{
-			return;
-		}
-	}
-	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
-	{
-		Hero->ClearQueuedAttack();
-		Hero->ClearQueuedDodge();
-	}
-	MoveToCursor();
-}
-
-void AGrimVaultPlayerController::OnClickHeld()
-{
-	if (IsCursorOverHUD())
-	{
-		return;
-	}
-	if (GetWorld()->GetTimeSeconds() - LastPathTime >= RepathInterval)
-	{
-		MoveToCursor();
-	}
-}
-
-void AGrimVaultPlayerController::MoveToCursor()
-{
-	LastPathTime = GetWorld()->GetTimeSeconds();
-	const AGrimVaultGameModeBase* GameMode = GetWorld()->GetAuthGameMode<AGrimVaultGameModeBase>();
-	const ADungeonLevelActor* Dungeon = GameMode ? GameMode->GetDungeon() : nullptr;
-	APawn* ControlledPawn = GetPawn();
-	FHitResult Hit;
-	if (!Dungeon || !ControlledPawn || !GetHitResultUnderCursor(ECC_Visibility, false, Hit))
-	{
-		return;
-	}
-
-	TArray<FVector> NewPath;
-	const bool bOnFloor = Hit.ImpactPoint.Z < FloorHitHeight;
-	if (DungeonPathfinder::FindPath(*Dungeon, ControlledPawn->GetActorLocation(), Hit.ImpactPoint, bOnFloor, NewPath))
-	{
-		Path = MoveTemp(NewPath);
-		PathIndex = 0;
-	}
-}
-
-void AGrimVaultPlayerController::CancelPath()
-{
-	Path.Reset();
-	PathIndex = 0;
-}
-
-void AGrimVaultPlayerController::PlayerTick(float DeltaTime)
-{
-	Super::PlayerTick(DeltaTime);
-
-	APawn* ControlledPawn = GetPawn();
-	if (!ControlledPawn || !Path.IsValidIndex(PathIndex))
-	{
-		return;
-	}
-	// The hero stands still while swinging or rolling; a path clicked meanwhile is walked afterwards.
-	if (const AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(ControlledPawn); Hero && (Hero->IsAttacking() || Hero->IsDodging()))
-	{
-		return;
-	}
-	const FVector Location = ControlledPawn->GetActorLocation();
-	FVector ToTarget = Path[PathIndex] - Location;
-	ToTarget.Z = 0.0;
-	if (ToTarget.Size() < ArriveDistance)
-	{
-		if (++PathIndex >= Path.Num())
-		{
-			CancelPath();
-		}
-		return;
-	}
-	ControlledPawn->AddMovementInput(ToTarget.GetSafeNormal());
+	// A far point: a buffered (chained) roll re-aims from the hero's new position, so a near point could end up behind.
+	Hero->Dodge(Hero->GetActorLocation() + Dir * 10000.0);
 }
