@@ -283,6 +283,16 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (!bDodging && bDodgeQueued && !bFlying && IsAlive())
+	{
+		if (const UWorld* World = GetWorld(); World && World->GetTimeSeconds() >= NextDodgeAllowedTime)
+		{
+			bDodgeQueued = false;
+			const FVector NextTarget = QueuedDodgeTarget;
+			StartDodge(NextTarget, false);
+		}
+	}
+
 	if (bDodging)
 	{
 		if (!AnimInstance || !DodgeMontage || !AnimInstance->Montage_IsPlaying(DodgeMontage))
@@ -441,6 +451,25 @@ void AGrimVaultCharacter::Dodge(const FVector& Target)
 		return;
 	}
 
+	const UWorld* World = GetWorld();
+	if (!bFlying && IsAlive() && DodgeAnim && World)
+	{
+		const double Remaining = NextDodgeAllowedTime - World->GetTimeSeconds();
+		if (Remaining > 0.0)
+		{
+			if (Remaining <= DodgeCooldownBufferWindow)
+			{
+				bDodgeQueued = true;
+				QueuedDodgeTarget = Target;
+				if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
+				{
+					PlayerController->CancelPath();
+				}
+			}
+			return;
+		}
+	}
+
 	StartDodge(Target, false);
 }
 
@@ -456,6 +485,7 @@ void AGrimVaultCharacter::StartDodge(const FVector& Target, bool bFromBuffer)
 	{
 		return;
 	}
+	bDodgeQueued = false;
 
 	if (bAttacking)
 	{

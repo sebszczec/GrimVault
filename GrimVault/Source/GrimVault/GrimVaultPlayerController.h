@@ -51,6 +51,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	virtual void PlayerTick(float DeltaTime) override;
 
 private:
@@ -72,9 +73,6 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> Skill1Action;
-
-	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> DodgeAction;
 
 	TArray<FVector> Path;
 	int32 PathIndex = 0;

@@ -188,7 +188,7 @@ private:
 	float DodgeDistance = 260.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "0.0"))
-	float DodgeCooldown = 0.6f;
+	float DodgeCooldown = 0.35f;
 
 	/** Yaw offset (degrees) aligning the diagonal roll animation axis with the movement vector. */
 	UPROPERTY(EditAnywhere, Category = "Dodge")
@@ -206,7 +206,11 @@ private:
 
 	/** Normalized montage progress (0..1) from which another RMB click buffers the next roll. */
 	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "0.0", ClampMax = "0.95"))
-	float DodgeBufferStart = 0.15f;
+	float DodgeBufferStart = 0.05f;
+
+	/** Seconds before DodgeCooldown finishes during which an RMB click buffers the next roll. */
+	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "0.0"))
+	float DodgeCooldownBufferWindow = 0.25f;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UGrimVaultWeaponData> CurrentWeapon;

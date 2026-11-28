@@ -52,14 +52,11 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	ClickAction->ValueType = EInputActionValueType::Boolean;
 	Skill1Action = NewObject<UInputAction>(this);
 	Skill1Action->ValueType = EInputActionValueType::Boolean;
-	DodgeAction = NewObject<UInputAction>(this);
-	DodgeAction->ValueType = EInputActionValueType::Boolean;
 
 	InputContext = NewObject<UInputMappingContext>(this);
 	InputContext->MapKey(ClickAction, EKeys::LeftMouseButton);
 	InputContext->MapKey(Skill1Action, EKeys::One);
 	InputContext->MapKey(Skill1Action, EKeys::NumPadOne);
-	InputContext->MapKey(DodgeAction, EKeys::RightMouseButton);
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
@@ -71,7 +68,17 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	Input->BindAction(ClickAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnClickHeld);
 	// Triggered fires every frame while held, so holding key 1 keeps queueing swings at the cursor.
 	Input->BindAction(Skill1Action, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnSkill1);
-	Input->BindAction(DodgeAction, ETriggerEvent::Started, this, &AGrimVaultPlayerController::OnDodge);
+}
+
+bool AGrimVaultPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	const bool bHandled = Super::InputKey(Params);
+	if (Params.Key == EKeys::RightMouseButton && (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick))
+	{
+		OnDodge();
+		return true;
+	}
+	return bHandled;
 }
 
 void AGrimVaultPlayerController::ToggleEnemyAIDebug()
@@ -182,10 +189,6 @@ void AGrimVaultPlayerController::OnSkill1()
 
 void AGrimVaultPlayerController::OnDodge()
 {
-	if (IsCursorOverHUD())
-	{
-		return;
-	}
 	AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn());
 	if (!Hero)
 	{

@@ -6,7 +6,6 @@
 #include "Animation/AnimationPoseData.h"
 #include "Animation/Skeleton.h"
 #include "AnimationRuntime.h"
-#include "BonePose.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Pawn.h"
 #include "UObject/ConstructorHelpers.h"
@@ -135,16 +134,18 @@ void FGrimVaultPelvisLockNode::Evaluate_AnyThread(FPoseContext& Output)
 			? PelvisBoneIndex
 			: FCompactPoseBoneIndex(0);
 
-	FCSPose<FCompactPose> CSPose;
-	CSPose.InitPose(Output.Pose);
+	FTransform ParentCS = FTransform::Identity;
+	for (FCompactPoseBoneIndex ParentIdx = Output.Pose.GetBoneContainer().GetParentBoneIndex(TargetIdx);
+		 ParentIdx != INDEX_NONE;
+		 ParentIdx = Output.Pose.GetBoneContainer().GetParentBoneIndex(ParentIdx))
+	{
+		ParentCS = ParentCS * Output.Pose[ParentIdx];
+	}
 
-	const FTransform TargetCS = CSPose.GetComponentSpaceTransform(TargetIdx);
+	const FTransform TargetCS = Output.Pose[TargetIdx] * ParentCS;
 	FVector LockedCSLoc = TargetCS.GetTranslation();
 	LockedCSLoc.X = 0.0;
 	LockedCSLoc.Y = 0.0;
-
-	const FCompactPoseBoneIndex ParentIdx = Output.Pose.GetBoneContainer().GetParentBoneIndex(TargetIdx);
-	const FTransform ParentCS = (ParentIdx != INDEX_NONE) ? CSPose.GetComponentSpaceTransform(ParentIdx) : FTransform::Identity;
 	Output.Pose[TargetIdx].SetTranslation(ParentCS.InverseTransformPosition(LockedCSLoc));
 
 	if (TargetIdx != FCompactPoseBoneIndex(0))
@@ -179,8 +180,8 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 	// Speed in the clips' own units: a scaled-up body covers more ground per step.
 	const APawn* Pawn = InAnimInstance->TryGetPawnOwner();
 	const USkeletalMeshComponent* Body = InAnimInstance->GetSkelMeshComponent();
-	const float BodyScale = Body ? FMath::Max(Body->GetComponentScale().Z, UE_KINDA_SMALL_NUMBER) : 1.0f;
-	Locomotion.Speed = Pawn ? Pawn->GetVelocity().Size2D() / BodyScale : 0.0f;
+	const float MeshScale = Body ? FMath::Max(Body->GetComponentScale().Z, UE_KINDA_SMALL_NUMBER) : 1.0f;
+	Locomotion.Speed = Pawn ? Pawn->GetVelocity().Size2D() / MeshScale : 0.0f;
 }
 
 void FGrimVaultHeroAnimProxy::GetCustomNodes(TArray<FAnimNode_Base*>& OutNodes)
