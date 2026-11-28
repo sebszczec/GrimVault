@@ -59,8 +59,10 @@ private:
 	bool IsCursorOverHUD() const;
 	/** Paths to the point under the cursor. */
 	void MoveToCursor();
-	/** Right button: the hero attacks towards the point under the cursor. */
-	void OnAttack();
+	/** Key 1 / HUD slot 1: the hero attacks towards the point under the cursor. */
+	void OnSkill1();
+	/** Right button: the hero performs a roll dodge towards the point under the cursor. */
+	void OnDodge();
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputMappingContext> InputContext;
@@ -69,7 +71,10 @@ private:
 	TObjectPtr<UInputAction> ClickAction;
 
 	UPROPERTY(Transient)
-	TObjectPtr<UInputAction> AttackAction;
+	TObjectPtr<UInputAction> Skill1Action;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> DodgeAction;
 
 	TArray<FVector> Path;
 	int32 PathIndex = 0;

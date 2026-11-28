@@ -13,8 +13,8 @@ class UTexture2D;
 
 /**
  * Canvas HUD, no widget assets: FPS counter (top-left), explored minimap (top-right),
- * and a demonic Diablo-style bottom action dock (Health orb on the left, 5 empty skill slots
- * in the centre, Mana orb on the right).
+ * and a demonic Diablo-style bottom action dock (Health orb on the left, 5 skill slots
+ * in the centre with Sword Attack in slot 1, Mana orb on the right).
  */
 UCLASS()
 class GRIMVAULT_API AGrimVaultHUD : public AHUD
@@ -28,6 +28,9 @@ public:
 
 	/** True when ScreenPos lies over the bottom action bar, resource orbs, or minimap. */
 	bool IsPointOverHUD(const FVector2D& ScreenPos) const;
+
+	/** Returns the hovered skill slot index (0..4) or -1 if ScreenPos is outside all slots. */
+	int32 GetSkillSlotAtPoint(const FVector2D& ScreenPos) const;
 
 protected:
 	virtual void BeginPlay() override;
@@ -58,6 +61,7 @@ private:
 	void DrawMinimap(float Scale);
 	void DrawActionBar(float Scale);
 	void DrawOrbTooltip(const FVector2D& OrbCenter, float OrbRadius, float Scale, const FString& Label, const FLinearColor& AccentColor);
+	void DrawSkillTooltip(const FVector2D& SlotCenter, float SlotTopY, float Scale, const FString& Label, const FLinearColor& AccentColor);
 	/** Resets the explored cells and re-reads the torch cells after a rebuild. */
 	void ResetMap(const ADungeonLevelActor& Dungeon);
 
@@ -95,6 +99,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> SkillSlotEmptyTex;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> SkillSwordAttackTex;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> OrbGlassOverlayTex;

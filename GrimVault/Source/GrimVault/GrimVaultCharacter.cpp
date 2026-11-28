@@ -99,6 +99,8 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	Movement->BrakingDecelerationFlying = 6000.0f;
 
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> WarlordMesh(TEXT("/Game/Characters/Warlord/SK_Warlord.SK_Warlord"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequenceBase> RollAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Roll_Dodge_3.A_Warlord_Roll_Dodge_3"));
+	DodgeAnim = RollAnim.Object;
 
 	// The hero stands on the capsule's bottom; the mesh faces +Y, the actor +X.
 	USkeletalMeshComponent* Body = GetMesh();
@@ -214,7 +216,7 @@ void AGrimVaultCharacter::SetBaseDamage(float NewBaseDamage)
 
 void AGrimVaultCharacter::EquipWeapon(int32 Index)
 {
-	if (!Weapons.IsValidIndex(Index) || !Weapons[Index] || bAttacking)
+	if (!Weapons.IsValidIndex(Index) || !Weapons[Index] || bAttacking || bDodging)
 	{
 		return;
 	}
@@ -280,9 +282,63 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (bDodging)
+	{
+		if (!AnimInstance || !DodgeMontage || !AnimInstance->Montage_IsPlaying(DodgeMontage))
+		{
+			FinishDodge(true);
+		}
+		else
+		{
+			const float Length = DodgeMontage->GetPlayLength();
+			const float Alpha = Length > 0.0f ? FMath::Clamp(AnimInstance->Montage_GetPosition(DodgeMontage) / Length, 0.0f, 1.0f) : 1.0f;
+			constexpr float MoveStart = 0.08f;
+			constexpr float MoveEnd = 0.82f;
+			const float PrevU = FMath::Clamp((LastDodgeAlpha - MoveStart) / (MoveEnd - MoveStart), 0.0f, 1.0f);
+			const float CurrU = FMath::Clamp((Alpha - MoveStart) / (MoveEnd - MoveStart), 0.0f, 1.0f);
+			const float PrevFrac = 0.5f * (1.0f - FMath::Cos(UE_PI * PrevU));
+			const float CurrFrac = 0.5f * (1.0f - FMath::Cos(UE_PI * CurrU));
+			const float StepDist = DodgeDistance * FMath::Max(0.0f, CurrFrac - PrevFrac);
+			LastDodgeAlpha = FMath::Max(LastDodgeAlpha, Alpha);
+
+			if (StepDist > UE_KINDA_SMALL_NUMBER)
+			{
+				if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+				{
+					const FVector DeltaMove = DodgeDirection * StepDist;
+					FHitResult Hit;
+					Movement->SafeMoveUpdatedComponent(DeltaMove, GetActorRotation(), true, Hit);
+					if (Hit.IsValidBlockingHit())
+					{
+						FVector Normal2D(Hit.ImpactNormal.X, Hit.ImpactNormal.Y, 0.0);
+						if (Normal2D.Normalize())
+						{
+							const double Dot = FVector::DotProduct(DodgeDirection, Normal2D);
+							const bool bHitEnemy = Hit.GetActor() && Hit.GetActor()->IsA<AGrimVaultEnemy>();
+							const bool bBlockedHeadOn = bHitEnemy ? (Dot < -0.5) : (Dot < -0.65);
+							if (!bBlockedHeadOn)
+							{
+								const FVector SlideDelta = FVector::VectorPlaneProject(DeltaMove * (1.0f - Hit.Time), Normal2D);
+								if (!SlideDelta.IsNearlyZero())
+								{
+									FHitResult SlideHit;
+									Movement->SafeMoveUpdatedComponent(SlideDelta, GetActorRotation(), true, SlideHit);
+								}
+							}
+						}
+					}
+				}
+			}
+
+			const float YawUnwind = FMath::SmoothStep(0.55f, 0.82f, Alpha);
+			const float CurrentYawOffset = FMath::Lerp(DodgeAnimYawOffset, 0.0f, YawUnwind);
+			SetActorRotation(FRotator(0.0f, DodgeDirection.Rotation().Yaw + CurrentYawOffset, 0.0f));
+		}
+	}
+
 	if (bAttacking && !bAttackHitApplied && AttackMontage)
 	{
-		UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
 		const float Length = AttackMontage->GetPlayLength();
 		if (AnimInstance && Length > 0.0f && (AnimInstance->Montage_GetPosition(AttackMontage) / Length) >= AttackHitFraction)
 		{
@@ -313,6 +369,10 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 
 void AGrimVaultCharacter::Attack(const FVector& Target)
 {
+	if (bDodging || !IsAlive())
+	{
+		return;
+	}
 	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
 	if (bAttacking)
 	{
@@ -358,6 +418,146 @@ void AGrimVaultCharacter::Attack(const FVector& Target)
 	{
 		SetAttackEffects(true);
 	}
+}
+
+void AGrimVaultCharacter::Dodge(const FVector& Target)
+{
+	if (bDodging)
+	{
+		if (!bFlying && IsAlive() && DodgeChainCount < MaxChainedDodges && DodgeMontage)
+		{
+			const UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+			const float Length = DodgeMontage->GetPlayLength();
+			if (AnimInstance && Length > 0.0f && (AnimInstance->Montage_GetPosition(DodgeMontage) / Length) >= DodgeBufferStart)
+			{
+				bDodgeQueued = true;
+				QueuedDodgeTarget = Target;
+				if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
+				{
+					PlayerController->CancelPath();
+				}
+			}
+		}
+		return;
+	}
+
+	StartDodge(Target, false);
+}
+
+void AGrimVaultCharacter::StartDodge(const FVector& Target, bool bFromBuffer)
+{
+	const UWorld* World = GetWorld();
+	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
+	if (bDodging || bFlying || !IsAlive() || !DodgeAnim || !AnimInstance || !World)
+	{
+		return;
+	}
+	if (!bFromBuffer && World->GetTimeSeconds() < NextDodgeAllowedTime)
+	{
+		return;
+	}
+
+	if (bAttacking)
+	{
+		bAttacking = false;
+		bAttackQueued = false;
+		SetAttackEffects(false);
+		if (AttackMontage)
+		{
+			AnimInstance->Montage_Stop(0.08f, AttackMontage);
+			AttackMontage = nullptr;
+		}
+	}
+
+	if (AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController()))
+	{
+		PlayerController->CancelPath();
+	}
+
+	FVector Dir = Target - GetActorLocation();
+	Dir.Z = 0.0;
+	DodgeDirection = Dir.SizeSquared() >= 100.0 ? Dir.GetSafeNormal() : GetActorForwardVector().GetSafeNormal2D();
+	if (DodgeDirection.IsNearlyZero())
+	{
+		DodgeDirection = FVector::ForwardVector;
+	}
+
+	UCharacterMovementComponent* Movement = GetCharacterMovement();
+	Movement->StopMovementImmediately();
+	SavedMaxAcceleration = Movement->MaxAcceleration;
+	Movement->bOrientRotationToMovement = false;
+	Movement->MaxAcceleration = 25000.0f;
+	SetActorRotation(FRotator(0.0f, DodgeDirection.Rotation().Yaw + DodgeAnimYawOffset, 0.0f));
+
+	DodgeMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
+		DodgeAnim, FAnimSlotGroup::DefaultSlotName, 0.08f, 0.15f, DodgePlayRate);
+	if (!DodgeMontage)
+	{
+		DodgeChainCount = 0;
+		FinishDodge(false);
+		return;
+	}
+	DodgeChainCount = bFromBuffer ? (DodgeChainCount + 1) : 1;
+	LastDodgeAlpha = 0.0f;
+	bDodging = true;
+}
+
+void AGrimVaultCharacter::FinishDodge(bool bApplyCooldown)
+{
+	bDodging = false;
+	DodgeMontage = nullptr;
+
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+		Movement->bOrientRotationToMovement = true;
+		Movement->MaxAcceleration = SavedMaxAcceleration;
+		ApplySpeeds();
+	}
+
+	if (bApplyCooldown && bDodgeQueued && !bFlying && IsAlive() && DodgeChainCount < MaxChainedDodges)
+	{
+		bDodgeQueued = false;
+		const FVector NextTarget = QueuedDodgeTarget;
+		StartDodge(NextTarget, true);
+		return;
+	}
+
+	bDodgeQueued = false;
+	DodgeChainCount = 0;
+	if (bApplyCooldown)
+	{
+		if (const UWorld* World = GetWorld())
+		{
+			NextDodgeAllowedTime = World->GetTimeSeconds() + DodgeCooldown;
+		}
+	}
+}
+
+bool AGrimVaultCharacter::IsDodgeInvulnerable() const
+{
+	if (!bDodging || !DodgeMontage)
+	{
+		return false;
+	}
+	const UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	const float Length = DodgeMontage->GetPlayLength();
+	if (!AnimInstance || Length <= 0.0f)
+	{
+		return false;
+	}
+	const float Alpha = AnimInstance->Montage_GetPosition(DodgeMontage) / Length;
+	return Alpha >= DodgeIFrameStart && Alpha <= DodgeIFrameEnd;
+}
+
+float AGrimVaultCharacter::GetDodgeCooldownRemaining() const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return 0.0f;
+	}
+	return FMath::Max(0.0f, static_cast<float>(NextDodgeAllowedTime - World->GetTimeSeconds()));
 }
 
 void AGrimVaultCharacter::PerformAttackHit()
@@ -434,18 +634,30 @@ void AGrimVaultCharacter::OnMontageBlendingOut(UAnimMontage* Montage, bool bInte
 {
 	if (Montage == AttackMontage)
 	{
-		if (!bInterrupted && !bAttackHitApplied)
+		if (!bInterrupted && !bAttackHitApplied && !bDodging)
 		{
 			bAttackHitApplied = true;
 			PerformAttackHit();
 		}
 		bAttacking = false;
+		AttackMontage = nullptr;
 		SetAttackEffects(false);
 		if (bAttackQueued)
 		{
 			bAttackQueued = false;
-			Attack(QueuedAttackTarget);
+			if (!bDodging && IsAlive())
+			{
+				Attack(QueuedAttackTarget);
+			}
 		}
+	}
+	else if (Montage == DodgeMontage)
+	{
+		if (bInterrupted)
+		{
+			bDodgeQueued = false;
+		}
+		FinishDodge(true);
 	}
 }
 
@@ -484,19 +696,8 @@ void AGrimVaultCharacter::CreateInput()
 	FlyAction = MakeAction(EInputActionValueType::Boolean);
 	OverviewAction = MakeAction(EInputActionValueType::Boolean);
 	ReloadAction = MakeAction(EInputActionValueType::Boolean);
-	const FKey WeaponKeys[] = { EKeys::One, EKeys::Two, EKeys::Three };
-	const FKey WeaponNumPadKeys[] = { EKeys::NumPadOne, EKeys::NumPadTwo, EKeys::NumPadThree };
-	for (int32 Index = 0; Index < UE_ARRAY_COUNT(WeaponKeys); ++Index)
-	{
-		WeaponActions.Add(MakeAction(EInputActionValueType::Boolean));
-	}
 
 	InputContext = NewObject<UInputMappingContext>(this);
-	for (int32 Index = 0; Index < WeaponActions.Num(); ++Index)
-	{
-		InputContext->MapKey(WeaponActions[Index], WeaponKeys[Index]);
-		InputContext->MapKey(WeaponActions[Index], WeaponNumPadKeys[Index]);
-	}
 
 	// Move: X = right, Y = forward. Swizzle turns a key's X value into Y.
 	auto MapMove = [this](FKey Key, bool bForwardAxis, bool bNegative)
@@ -542,15 +743,11 @@ void AGrimVaultCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	Input->BindAction(FlyAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::ToggleFly);
 	Input->BindAction(OverviewAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::ToggleOverview);
 	Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::ReloadLevel);
-	for (int32 Index = 0; Index < WeaponActions.Num(); ++Index)
-	{
-		Input->BindAction(WeaponActions[Index], ETriggerEvent::Started, this, &AGrimVaultCharacter::EquipWeapon, Index);
-	}
 }
 
 void AGrimVaultCharacter::Move(const FInputActionValue& Value)
 {
-	if (bAttacking)
+	if (bAttacking || bDodging)
 	{
 		return;
 	}
@@ -597,6 +794,16 @@ void AGrimVaultCharacter::StopFast()
 
 void AGrimVaultCharacter::ToggleFly()
 {
+	bDodgeQueued = false;
+	DodgeChainCount = 0;
+	if (bDodging)
+	{
+		if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance(); AnimInstance && DodgeMontage)
+		{
+			AnimInstance->Montage_Stop(0.05f, DodgeMontage);
+		}
+		FinishDodge(false);
+	}
 	bFlying = !bFlying;
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 	if (bFlying)

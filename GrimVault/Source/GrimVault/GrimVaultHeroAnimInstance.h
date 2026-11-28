@@ -39,24 +39,39 @@ private:
 	float RunAlpha = 0.0f;
 };
 
-/** The hero's anim graph, built in code: locomotion -> default slot (attacks) -> output. */
+/** Post-processes the final pose in component space to keep pelvis XY centered across all hero clips. */
+struct FGrimVaultPelvisLockNode : public FAnimNode_Base
+{
+	FPoseLink Source;
+
+	virtual void Initialize_AnyThread(const FAnimationInitializeContext& Context) override;
+	virtual void CacheBones_AnyThread(const FAnimationCacheBonesContext& Context) override;
+	virtual void Update_AnyThread(const FAnimationUpdateContext& Context) override;
+	virtual void Evaluate_AnyThread(FPoseContext& Output) override;
+
+private:
+	FCompactPoseBoneIndex PelvisBoneIndex = FCompactPoseBoneIndex(INDEX_NONE);
+};
+
+/** The hero's anim graph, built in code: locomotion -> default slot (attacks/dodge) -> pelvis XY center -> output. */
 struct FGrimVaultHeroAnimProxy : public FAnimInstanceProxy
 {
 	explicit FGrimVaultHeroAnimProxy(UAnimInstance* InAnimInstance);
 
 protected:
 	virtual void PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds) override;
-	virtual FAnimNode_Base* GetCustomRootNode() override { return &Slot; }
+	virtual FAnimNode_Base* GetCustomRootNode() override { return &PelvisLock; }
 	virtual void GetCustomNodes(TArray<FAnimNode_Base*>& OutNodes) override;
 
 private:
+	FGrimVaultPelvisLockNode PelvisLock;
 	FAnimNode_Slot Slot;
 	FGrimVaultLocomotionNode Locomotion;
 };
 
 /**
  * The hero's animation, with no Animation Blueprint: the graph lives in FGrimVaultHeroAnimProxy.
- * Attacks play as dynamic montages in the default slot (UAnimInstance::PlaySlotAnimationAsDynamicMontage).
+ * Attacks and dodges play as dynamic montages in the default slot (UAnimInstance::PlaySlotAnimationAsDynamicMontage).
  */
 UCLASS(Transient)
 class GRIMVAULT_API UGrimVaultHeroAnimInstance : public UAnimInstance

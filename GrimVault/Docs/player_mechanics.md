@@ -24,13 +24,14 @@ Sterowanie w stylu Diablo/ARPG (wszystkie akcje Enhanced Input tworzone w C++):
 
 | Akcja | Wejście | Zachowanie |
 |---|---|---|
-| Ruch kursorem | **LPM (klik / przytrzymanie)** | Wyznacza ścieżkę A* po siatce lochu (`DungeonPathfinder::FindPath`, odświeżanie co `0.15 s` przy trzymaniu) i prowadzi bohatera. Anuluje buforowany atak. |
-| Ruch klawiaturą | **W / A / S / D** | Ruch względem obrotu kamery izometrycznej (`W` = w górę ekranu). Anuluje bieżącą ścieżkę z LPM. |
+| Ruch kursorem | **LPM (klik / przytrzymanie)** | Wyznacza ścieżkę A* po siatce lochu (`DungeonPathfinder::FindPath`, odświeżanie co `0.15 s` przy trzymaniu) i prowadzi bohatera. Anuluje buforowany atak (poza kliknięciem w aktywny slot umiejętności na HUD). |
+| Ruch klawiaturą | **W / A / S / D** | Ruch względem obrotu kamery izometrycznej (`W` = w górę ekranu). Anuluje bieżącą ścieżkę z LPM (zablokowane podczas ataku i uniku). |
 | Bieg / Chód | **Left Shift** | Przełącza prędkość między `WalkSpeed = 600 uu/s` a `RunSpeed = 1400 uu/s`. |
-| Atak | **PPM (klik / przytrzymanie)** | Zatrzymuje ruch, obraca bohatera do punktu pod kursorem i atakuje. Przytrzymanie lub kliknięcie od połowy zamachu (`AttackBufferStart = 0.5`) kolejkuje kolejny cios. |
-| Zmiana broni | **1 / 2 / 3** (lub NumPad) | Przełącza miecz z tablicy `Weapons` (`DA_Sword_01..03`), zablokowane podczas trwania ataku. |
+| Atak mieczem (Skill 1) | **1 / NumPad 1** lub **LPM na slocie 1 GUI** | Zatrzymuje ruch, obraca bohatera do punktu pod kursorem (lub przed siebie przy kliknięciu slotu GUI) i wykonuje cięcie mieczem. Przytrzymanie `1` lub ponowne naciśnięcie od połowy zamachu (`AttackBufferStart = 0.5`) kolejkuje kolejny cios. |
+| Unik (Roll Dodge) | **PPM (klik)** | Wykonuje fizyczny przewrót w kierunku kursora (`A_Warlord_Roll_Dodge_3`). Natychmiast przerywa aktywny atak (*dodge-cancel*) i ścieżkę LPM; pojedynczy klik PPM od `DodgeBufferStart = 0.15` kolejkuje 2. szybki unik bezpośrednio po pierwszym (`MaxChainedDodges = 2`). |
+| Zmiana broni | *(wyłączona pod 1/2/3)* | Bohater startuje z mieczem `DA_Sword_01`. Skróty klawiszowe `1/2/3` zmiany mieczy zostały wyłączone; metoda `EquipWeapon(int32)` pozostaje w C++ na potrzeby przyszłego systemu ekwipunku. |
 | Skok | **Spacja** | Standardowy skok (`JumpZVelocity = 600 uu/s`). |
-| Tryb latania | **F** | Przełącza kolizję i `MOVE_Flying` (`Q/E` góra/dół, `1500` / `4000 uu/s`). Wrogowie ignorują gracza w trybie latania. |
+| Tryb latania | **F** | Przełącza kolizję i `MOVE_Flying` (`Q/E` góra/dół, `1500` / `4000 uu/s`). Przerywa aktywny unik; wrogowie ignorują gracza w trybie latania. |
 | Przebudowa lochu | **R** | Czyści wrogów, przebudowuje poziom z `.level.json`, ustawia gracza na starcie i spawnuje nowe jednostki. |
 
 ---
@@ -53,8 +54,14 @@ Sterowanie w stylu Diablo/ARPG (wszystkie akcje Enhanced Input tworzone w C++):
 - **Reakcja wroga:** trafienie wywołuje `Enemy->ApplyDamage(Damage, this)` (prowokuje AI do pościgu lub uruchamia śmierć przy `Life <= 0`).
 
 ### Bronie (`UGrimVaultWeaponData`)
-- Trzymane w gnieździe `weapon_r` (`UStaticMeshComponent *Weapon`).
+- Trzymane w gnieździe `weapon_r` (`UStaticMeshComponent *Weapon`), domyślnie wyposażony jest `DA_Sword_01`.
 - `DA_Sword_01` (błyskawice), `DA_Sword_02` (mróz), `DA_Sword_03` (ogień) odpalają przypisane systemy Niagara (`AttackEffects`) oraz dynamiczne światło ostrza (`WeaponLight`) podczas trwania zamachu.
+
+### Unik (`Roll Dodge`)
+- **Wyzwolenie (`AGrimVaultCharacter::Dodge`):** pod **PPM**; kierunek wyliczany jest 2D do punktu pod kursorem.
+- **Animacja i synchronizacja z kapsułą:** odtwarza montaż `A_Warlord_Roll_Dodge_3` (`DodgePlayRate = 1.85f`, ok. `0.88 s`) z korektą obrotu `DodgeAnimYawOffset = 45.0°`, płynnie wygaszaną przed końcem montażu (`SmoothStep(0.55, 0.82)`). Kość `pelvis` jest stale wyśrodkowana w płaszczyźnie `XY` przez `FGrimVaultPelvisLockNode`, co eliminuje zarówno dryf w `A_Warlord_Roll_Dodge_3`, jak i przeskok przy przejściu do `Combat_Stance`. Przemieszczenie na dystansie `DodgeDistance = 260.0 uu` (~`1.3` kafelka) realizowane jest deterministycznie metodą `SafeMoveUpdatedComponent` z kolizją typu sweep — postać zostaje dokładnie w miejscu zakończenia przewrotu, a przy zderzeniu na wprost ze ścianą lub centralnie z wrogiem turla się w miejscu (bez ślizgania się na boki i bez przenikania).
+- **Dodge-cancel, buforowanie i cooldown:** uruchomienie uniku natychmiast przerywa bieżący atak mieczem (`AttackMontage`) i gasi efekty ostrza. Kliknięcie **PPM** podczas trwania 1. uniku (od `DodgeBufferStart = 0.15` postępu montażu) buforuje 1 kolejny unik (`MaxChainedDodges = 2`), który odpala się natychmiast po zakończeniu pierwszego bez przerwy na cooldown (kliknięcie LPM anuluje bufor). Po zakończeniu pojedynczego uniku lub pary uników obowiązuje `DodgeCooldown = 0.6 s` (`GetDodgeCooldownRemaining()`).
+- **Okno nietykalności:** `IsDodgeInvulnerable()` zwraca `true` w przedziale znormalizowanego postępu montażu `DodgeIFrameStart = 0.10` – `DodgeIFrameEnd = 0.75`.
 
 ---
 
@@ -62,13 +69,15 @@ Sterowanie w stylu Diablo/ARPG (wszystkie akcje Enhanced Input tworzone w C++):
 
 - Graf animacji budowany w czystym C++ (`FGrimVaultHeroAnimProxy`), bez Animation Blueprint:
   - `FGrimVaultLocomotionNode`: płynne mieszanie `Idle ↔ Run` (lub `Idle ↔ Walk ↔ Run`) na podstawie `Velocity.Size2D() / BodyScale`, z tempem klipu dopasowanym do prędkości ruchu (`0.5–2.0×`).
-  - `FAnimNode_Slot` (`DefaultSlot`): nakłada dynamiczne montaże ataku z `PlaySlotAnimationAsDynamicMontage` (`AttackPlayRate` z `UGrimVaultWeaponData`).
+  - `FAnimNode_Slot` (`DefaultSlot`): nakłada dynamiczne montaże ataku (`AttackPlayRate` z `UGrimVaultWeaponData`) oraz uniku (`A_Warlord_Roll_Dodge_3`).
+  - `FGrimVaultPelvisLockNode` (węzeł wyjściowy): w przestrzeni komponentu (`FCSPose`) stale utrzymuje translację `X/Y` kości `pelvis` w centrum kapsuły (`0, 0`), zachowując wysokość `Z` i obrót dla wszystkich klipów (`Combat_Stance`, `Running`, `Left_Slash`, `Roll_Dodge_3`), dzięki czemu przejścia między animacjami nigdy nie powodują przeskoku.
 
 ---
 
 ## 5. Interfejs HUD (`AGrimVaultHUD`)
 
-- **Dolny pasek akcji:** gotycka kula życia (**Health**) po lewej i kula many (**Mana**) po prawej z płynnym wskaźnikiem straty (`HealthTrail` / `ManaTrail`), tooltipem po najechaniu oraz 5 slotami umiejętności w centrum.
+- **Dolny pasek akcji:** gotycka kula życia (**Health**) po lewej i kula many (**Mana**) po prawej z płynnym wskaźnikiem straty (`HealthTrail` / `ManaTrail`), tooltipem po najechaniu oraz 5 slotami umiejętności w centrum:
+  - **Slot 1 (`Sword Attack`):** wyświetla ikonę `T_UI_Skill_SwordAttack` w gotyckiej ramce z pazurami i oznaczeniem `"1"`, podświetla obramowanie podczas aktywnego ataku, pozwala wyzwolić cięcie kliknięciem LPM (`GetSkillSlotAtPoint`) oraz pokazuje tooltip z aktualnymi obrażeniami (`Dmg`) po najechaniu kursorem.
 - **Paski życia wrogów:** wyświetlają się nad głowami wrogów rannych, wskazanych kursorem lub aktywnie walczących w pobliżu (`1200 uu`).
 - **Minimapa (prawy górny róg):** mgła wojny z promieniem odkrywania `RevealRadius = 6` kafelków, obraca się zgodnie z kamerą, oznacza pochodnie oraz schody góra/dół; resetuje się przy `R`.
 - **Licznik FPS (lewy górny róg):** odświeżany 4×/s.

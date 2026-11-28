@@ -6,6 +6,7 @@
 #include "Animation/AnimationPoseData.h"
 #include "Animation/Skeleton.h"
 #include "AnimationRuntime.h"
+#include "BonePose.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Pawn.h"
 #include "UObject/ConstructorHelpers.h"
@@ -87,12 +88,82 @@ void FGrimVaultLocomotionNode::Evaluate_AnyThread(FPoseContext& Output)
 	}
 }
 
+void FGrimVaultPelvisLockNode::Initialize_AnyThread(const FAnimationInitializeContext& Context)
+{
+	FAnimNode_Base::Initialize_AnyThread(Context);
+	Source.Initialize(Context);
+}
+
+void FGrimVaultPelvisLockNode::CacheBones_AnyThread(const FAnimationCacheBonesContext& Context)
+{
+	Source.CacheBones(Context);
+	PelvisBoneIndex = FCompactPoseBoneIndex(INDEX_NONE);
+	if (Context.AnimInstanceProxy)
+	{
+		const FBoneContainer& RequiredBones = Context.AnimInstanceProxy->GetRequiredBones();
+		int32 MeshIdx = RequiredBones.GetPoseBoneIndexForBoneName(FName(TEXT("pelvis")));
+		if (MeshIdx == INDEX_NONE)
+		{
+			MeshIdx = RequiredBones.GetPoseBoneIndexForBoneName(FName(TEXT("Hips")));
+		}
+		if (MeshIdx != INDEX_NONE)
+		{
+			PelvisBoneIndex = RequiredBones.MakeCompactPoseIndex(FMeshPoseBoneIndex(MeshIdx));
+		}
+		else if (RequiredBones.GetCompactPoseNumBones() > 0)
+		{
+			PelvisBoneIndex = FCompactPoseBoneIndex(0);
+		}
+	}
+}
+
+void FGrimVaultPelvisLockNode::Update_AnyThread(const FAnimationUpdateContext& Context)
+{
+	Source.Update(Context);
+}
+
+void FGrimVaultPelvisLockNode::Evaluate_AnyThread(FPoseContext& Output)
+{
+	Source.Evaluate(Output);
+	if (Output.Pose.GetNumBones() <= 0)
+	{
+		return;
+	}
+
+	const FCompactPoseBoneIndex TargetIdx =
+		(PelvisBoneIndex != INDEX_NONE && Output.Pose.IsValidIndex(PelvisBoneIndex))
+			? PelvisBoneIndex
+			: FCompactPoseBoneIndex(0);
+
+	FCSPose<FCompactPose> CSPose;
+	CSPose.InitPose(Output.Pose);
+
+	const FTransform TargetCS = CSPose.GetComponentSpaceTransform(TargetIdx);
+	FVector LockedCSLoc = TargetCS.GetTranslation();
+	LockedCSLoc.X = 0.0;
+	LockedCSLoc.Y = 0.0;
+
+	const FCompactPoseBoneIndex ParentIdx = Output.Pose.GetBoneContainer().GetParentBoneIndex(TargetIdx);
+	const FTransform ParentCS = (ParentIdx != INDEX_NONE) ? CSPose.GetComponentSpaceTransform(ParentIdx) : FTransform::Identity;
+	Output.Pose[TargetIdx].SetTranslation(ParentCS.InverseTransformPosition(LockedCSLoc));
+
+	if (TargetIdx != FCompactPoseBoneIndex(0))
+	{
+		FTransform& RootTransform = Output.Pose[FCompactPoseBoneIndex(0)];
+		FVector RootLoc = RootTransform.GetTranslation();
+		RootLoc.X = 0.0;
+		RootLoc.Y = 0.0;
+		RootTransform.SetTranslation(RootLoc);
+	}
+}
+
 FGrimVaultHeroAnimProxy::FGrimVaultHeroAnimProxy(UAnimInstance* InAnimInstance)
 	: FAnimInstanceProxy(InAnimInstance)
 {
 	// Linked here, before the base class initializes the root node and registers the slot.
 	Slot.SlotName = FAnimSlotGroup::DefaultSlotName;
 	Slot.Source.SetLinkNode(&Locomotion);
+	PelvisLock.Source.SetLinkNode(&Slot);
 }
 
 void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
@@ -114,6 +185,7 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 
 void FGrimVaultHeroAnimProxy::GetCustomNodes(TArray<FAnimNode_Base*>& OutNodes)
 {
+	OutNodes.Add(&PelvisLock);
 	OutNodes.Add(&Slot);
 	OutNodes.Add(&Locomotion);
 }

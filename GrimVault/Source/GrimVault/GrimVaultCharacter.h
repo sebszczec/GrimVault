@@ -7,6 +7,7 @@
 #include "GrimVaultCharacter.generated.h"
 
 class UAnimMontage;
+class UAnimSequenceBase;
 class UCameraComponent;
 class UGrimVaultWeaponData;
 class UInputAction;
@@ -23,9 +24,9 @@ struct FInputActionValue;
  * created in code, so the project needs no input assets.
  *
  * The body is the Dragonsteel Warlord SK_Warlord scaled to dungeon proportions, animated by UGrimVaultHeroAnimInstance.
- * It holds a weapon (UGrimVaultWeaponData) in the "weapon_r" socket; 1/2/3 switch between Weapons, the
- * right mouse button plays the weapon's enabled attack towards the cursor.
- * A right click in the second half of a swing queues the next one; holding the button keeps swinging.
+ * It holds a weapon (UGrimVaultWeaponData) in the "weapon_r" socket (starts with DA_Sword_01; 1/2/3 weapon
+ * switching is disabled). Key 1 (or HUD slot 1) triggers Sword Attack towards the cursor (held queues swings);
+ * Right Mouse Button performs a physical Roll Dodge towards the cursor (can dodge-cancel an active swing).
  * A weapon with AttackEffects (sword 1: lightning, sword 2: frost) plays them on the blade during a swing, with a flickering light.
  */
 UCLASS()
@@ -44,16 +45,31 @@ public:
 	virtual void NotifyControllerChanged() override;
 
 	/**
-	 * Turns towards Target and plays the held weapon's second attack. While one is playing, a call in its
+	 * Turns towards Target and plays the held weapon's attack. While one is playing, a call in its
 	 * second half queues one more swing at Target (the latest target wins); earlier calls are ignored.
 	 */
 	void Attack(const FVector& Target);
 
+	/** Performs a physical roll dodge towards Target, cancelling an active swing if needed. */
+	void Dodge(const FVector& Target);
+
 	/** Drops a queued swing, e.g. when the player clicks to move instead. */
 	void ClearQueuedAttack() { bAttackQueued = false; }
 
+	/** Drops a queued roll dodge, e.g. when the player clicks to move instead. */
+	void ClearQueuedDodge() { bDodgeQueued = false; }
+
 	/** True from the start of an attack until it starts blending out; the hero does not walk meanwhile. */
 	bool IsAttacking() const { return bAttacking; }
+
+	/** True while performing a roll dodge montage. */
+	bool IsDodging() const { return bDodging; }
+
+	/** True inside the active invulnerability window of a roll dodge. */
+	bool IsDodgeInvulnerable() const;
+
+	/** Seconds remaining until the next dodge is allowed (0 if ready). */
+	float GetDodgeCooldownRemaining() const;
 
 	bool IsFlying() const { return bFlying; }
 	bool IsAlive() const { return Health > 0.0f; }
@@ -85,6 +101,8 @@ protected:
 private:
 	void CreateInput();
 	void PerformAttackHit();
+	void StartDodge(const FVector& Target, bool bFromBuffer);
+	void FinishDodge(bool bApplyCooldown);
 
 	UFUNCTION()
 	void OnMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted);
@@ -159,6 +177,37 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "0.05", ClampMax = "0.95"))
 	float AttackHitFraction = 0.35f;
 
+	/** Roll dodge montage clip played on RMB. */
+	UPROPERTY(EditAnywhere, Category = "Dodge")
+	TObjectPtr<UAnimSequenceBase> DodgeAnim;
+
+	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "0.1"))
+	float DodgePlayRate = 1.85f;
+
+	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "50.0"))
+	float DodgeDistance = 260.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "0.0"))
+	float DodgeCooldown = 0.6f;
+
+	/** Yaw offset (degrees) aligning the diagonal roll animation axis with the movement vector. */
+	UPROPERTY(EditAnywhere, Category = "Dodge")
+	float DodgeAnimYawOffset = 45.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float DodgeIFrameStart = 0.10f;
+
+	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float DodgeIFrameEnd = 0.75f;
+
+	/** Maximum number of consecutive rolls that can be chained via input buffering. */
+	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "1"))
+	int32 MaxChainedDodges = 2;
+
+	/** Normalized montage progress (0..1) from which another RMB click buffers the next roll. */
+	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "0.0", ClampMax = "0.95"))
+	float DodgeBufferStart = 0.15f;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UGrimVaultWeaponData> CurrentWeapon;
 
@@ -173,15 +222,25 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> FlyAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> OverviewAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ReloadAction;
-	UPROPERTY(Transient) TArray<TObjectPtr<UInputAction>> WeaponActions;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> AttackMontage;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> DodgeMontage;
 
 	bool bAttacking = false;
 	bool bAttackHitApplied = false;
 	bool bAttackQueued = false;
 	bool bAttackEffectsOn = false;
+	bool bDodging = false;
+	bool bDodgeQueued = false;
+	int32 DodgeChainCount = 0;
+	float LastDodgeAlpha = 0.0f;
+	FVector DodgeDirection = FVector::ForwardVector;
+	FVector QueuedDodgeTarget = FVector::ZeroVector;
+	double NextDodgeAllowedTime = 0.0;
+	float SavedMaxAcceleration = 2048.0f;
 	/** 0..1, eases the weapon light in and out around a swing. */
 	float WeaponLightFade = 0.0f;
 	float WeaponLightTime = 0.0f;

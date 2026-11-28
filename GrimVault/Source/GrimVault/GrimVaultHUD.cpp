@@ -79,6 +79,7 @@ AGrimVaultHUD::AGrimVaultHUD()
 	static ConstructorHelpers::FObjectFinder<UTexture2D> ManaFrame(TEXT("/Game/UI/Textures/T_UI_ManaOrbFrame.T_UI_ManaOrbFrame"));
 	static ConstructorHelpers::FObjectFinder<UTexture2D> BarFrame(TEXT("/Game/UI/Textures/T_UI_SkillBarFrame.T_UI_SkillBarFrame"));
 	static ConstructorHelpers::FObjectFinder<UTexture2D> SlotEmpty(TEXT("/Game/UI/Textures/T_UI_SkillSlotEmpty.T_UI_SkillSlotEmpty"));
+	static ConstructorHelpers::FObjectFinder<UTexture2D> SwordAttackIcon(TEXT("/Game/UI/Textures/T_UI_Skill_SwordAttack.T_UI_Skill_SwordAttack"));
 	static ConstructorHelpers::FObjectFinder<UTexture2D> GlassOverlay(TEXT("/Game/UI/Textures/T_UI_OrbGlassOverlay.T_UI_OrbGlassOverlay"));
 
 	HealthOrbMaterial = HealthMat.Object;
@@ -87,6 +88,7 @@ AGrimVaultHUD::AGrimVaultHUD()
 	ManaOrbFrameTex = ManaFrame.Object;
 	SkillBarFrameTex = BarFrame.Object;
 	SkillSlotEmptyTex = SlotEmpty.Object;
+	SkillSwordAttackTex = SwordAttackIcon.Object;
 	OrbGlassOverlayTex = GlassOverlay.Object;
 }
 
@@ -187,6 +189,35 @@ bool AGrimVaultHUD::IsPointOverHUD(const FVector2D& ScreenPos) const
 		return true;
 	}
 	return false;
+}
+
+int32 AGrimVaultHUD::GetSkillSlotAtPoint(const FVector2D& ScreenPos) const
+{
+	FVector2D ViewportSize(1920.0f, 1080.0f);
+	if (Canvas && Canvas->ClipX > 0.0f && Canvas->ClipY > 0.0f)
+	{
+		ViewportSize = FVector2D(Canvas->ClipX, Canvas->ClipY);
+	}
+	else if (GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->GetViewportSize(ViewportSize);
+	}
+	if (ViewportSize.X <= 0.0f || ViewportSize.Y <= 0.0f)
+	{
+		return -1;
+	}
+
+	const FActionBarLayout L = ComputeActionBarLayout(ViewportSize.X, ViewportSize.Y);
+	for (int32 Index = 0; Index < SkillSlotCount; ++Index)
+	{
+		const FVector2D SlotPos(L.SlotsOrigin.X + Index * (L.SlotSize + L.SlotGap), L.SlotsOrigin.Y);
+		if (ScreenPos.X >= SlotPos.X && ScreenPos.X <= SlotPos.X + L.SlotSize
+			&& ScreenPos.Y >= SlotPos.Y && ScreenPos.Y <= SlotPos.Y + L.SlotSize)
+		{
+			return Index;
+		}
+	}
+	return -1;
 }
 
 void AGrimVaultHUD::DrawHUD()
@@ -323,6 +354,39 @@ void AGrimVaultHUD::DrawOrbTooltip(const FVector2D& OrbCenter, float OrbRadius, 
 	Canvas->DrawItem(TextItem);
 }
 
+void AGrimVaultHUD::DrawSkillTooltip(const FVector2D& SlotCenter, float SlotTopY, float Scale,
+	const FString& Label, const FLinearColor& AccentColor)
+{
+	UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
+	if (!Canvas || !Font)
+	{
+		return;
+	}
+	const float TextScale = FMath::Max(0.90f, Scale * 0.95f);
+	float TextW = 0.0f;
+	float TextH = 0.0f;
+	Canvas->TextSize(Font, Label, TextW, TextH, TextScale, TextScale);
+
+	const float PadX = 12.0f * Scale;
+	const float PadY = 6.0f * Scale;
+	const float BoxW = TextW + PadX * 2.0f;
+	const float BoxH = TextH + PadY * 2.0f;
+	const float Left = FMath::Clamp(SlotCenter.X - BoxW * 0.5f, 8.0f * Scale, Canvas->ClipX - BoxW - 8.0f * Scale);
+	const float Top = FMath::Max(8.0f * Scale, SlotTopY - 14.0f * Scale - BoxH);
+	const float Border = FMath::Max(1.0f, 1.5f * Scale);
+
+	DrawRect(TooltipBg, Left, Top, BoxW, BoxH);
+	DrawRect(AccentColor, Left - Border, Top - Border, BoxW + 2.0f * Border, Border);
+	DrawRect(TarnishedGold, Left - Border, Top + BoxH, BoxW + 2.0f * Border, Border);
+	DrawRect(TarnishedGold, Left - Border, Top, Border, BoxH);
+	DrawRect(TarnishedGold, Left + BoxW, Top, Border, BoxH);
+
+	FCanvasTextItem TextItem(FVector2D(Left + PadX, Top + PadY), FText::FromString(Label), Font, Bone);
+	TextItem.Scale = FVector2D(TextScale);
+	TextItem.EnableShadow(FLinearColor::Black);
+	Canvas->DrawItem(TextItem);
+}
+
 void AGrimVaultHUD::DrawActionBar(float Scale)
 {
 	const FActionBarLayout L = ComputeActionBarLayout(Canvas->ClipX, Canvas->ClipY);
@@ -397,22 +461,42 @@ void AGrimVaultHUD::DrawActionBar(float Scale)
 	const bool bHasMouse = Player && Player->GetMousePosition(MouseX, MouseY);
 	const FVector2D MousePos(MouseX, MouseY);
 
-	// 4. Five empty skill slots with key labels "1".."5" (purely visual for now)
+	// 4. Five skill slots with key labels "1".."5" (Slot 1 = Sword Attack)
 	UFont* SlotFont = GEngine ? GEngine->GetSmallFont() : nullptr;
 	const float KeyScale = FMath::Max(0.85f, L.Scale * 0.95f);
 	const float HoverBorder = FMath::Max(1.0f, 1.5f * L.Scale);
+	int32 HoveredSlotIndex = -1;
+	FVector2D HoveredSlotCenter = FVector2D::ZeroVector;
 	for (int32 Index = 0; Index < SkillSlotCount; ++Index)
 	{
 		const FVector2D SlotPos(L.SlotsOrigin.X + Index * (L.SlotSize + L.SlotGap), L.SlotsOrigin.Y);
 		const FVector2D SlotSizeVec(L.SlotSize, L.SlotSize);
 		DrawTextureTile(Canvas, SkillSlotEmptyTex, SlotPos, SlotSizeVec);
 
+		const bool bActive = (Index == 0) && Hero && Hero->IsAttacking();
+		if (Index == 0 && SkillSwordAttackTex)
+		{
+			const float IconInset = L.SlotSize * 0.11f;
+			const FVector2D IconPos(SlotPos.X + IconInset, SlotPos.Y + IconInset);
+			const FVector2D IconSize(L.SlotSize - IconInset * 2.0f, L.SlotSize - IconInset * 2.0f);
+			const FLinearColor IconTint = bActive ? FLinearColor(1.25f, 1.15f, 1.0f, 1.0f) : FLinearColor::White;
+			DrawTextureTile(Canvas, SkillSwordAttackTex, IconPos, IconSize, IconTint);
+		}
+
 		const bool bHovered = bHasMouse
 			&& MousePos.X >= SlotPos.X && MousePos.X <= SlotPos.X + L.SlotSize
 			&& MousePos.Y >= SlotPos.Y && MousePos.Y <= SlotPos.Y + L.SlotSize;
 		if (bHovered)
 		{
-			const FLinearColor GlowRim(HellfireEmber.R, HellfireEmber.G, HellfireEmber.B, 0.75f);
+			HoveredSlotIndex = Index;
+			HoveredSlotCenter = FVector2D(SlotPos.X + L.SlotSize * 0.5f, SlotPos.Y + L.SlotSize * 0.5f);
+		}
+
+		if (bActive || bHovered)
+		{
+			const FLinearColor GlowRim = bActive
+				? FLinearColor(1.0f, 0.72f, 0.28f, 0.95f)
+				: FLinearColor(HellfireEmber.R, HellfireEmber.G, HellfireEmber.B, 0.75f);
 			DrawRect(GlowRim, SlotPos.X, SlotPos.Y, L.SlotSize, HoverBorder);
 			DrawRect(GlowRim, SlotPos.X, SlotPos.Y + L.SlotSize - HoverBorder, L.SlotSize, HoverBorder);
 			DrawRect(GlowRim, SlotPos.X, SlotPos.Y, HoverBorder, L.SlotSize);
@@ -421,19 +505,35 @@ void AGrimVaultHUD::DrawActionBar(float Scale)
 
 		if (SlotFont)
 		{
+			const FText KeyText = FText::AsNumber(Index + 1);
+			const FVector2D KeyPos(SlotPos.X + 6.0f * L.Scale, SlotPos.Y + 4.0f * L.Scale);
+			if (Index == 0)
+			{
+				float NumW = 0.0f;
+				float NumH = 0.0f;
+				Canvas->TextSize(SlotFont, KeyText.ToString(), NumW, NumH, KeyScale, KeyScale);
+				const float Pad = 2.0f * L.Scale;
+				DrawRect(TooltipBg, KeyPos.X - Pad, KeyPos.Y - Pad * 0.5f, NumW + Pad * 2.0f, NumH + Pad);
+			}
 			FCanvasTextItem KeyLabel(
-				FVector2D(SlotPos.X + 6.0f * L.Scale, SlotPos.Y + 4.0f * L.Scale),
-				FText::AsNumber(Index + 1),
+				KeyPos,
+				KeyText,
 				SlotFont,
-				FLinearColor(Bone.R, Bone.G, Bone.B, 0.85f));
+				FLinearColor(Bone.R, Bone.G, Bone.B, 0.92f));
 			KeyLabel.Scale = FVector2D(KeyScale);
 			KeyLabel.EnableShadow(FLinearColor::Black);
 			Canvas->DrawItem(KeyLabel);
 		}
 	}
 
-	// 5. Numeric HP / Mana readout on mouse hover over either orb
-	if (bHasMouse)
+	// 5. Tooltip on mouse hover over Skill 1 or either resource orb
+	if (HoveredSlotIndex == 0)
+	{
+		const int32 Dmg = FMath::RoundToInt(Hero ? Hero->GetDamage() : 25.0f);
+		DrawSkillTooltip(HoveredSlotCenter, L.BarPos.Y, L.Scale,
+			FString::Printf(TEXT("Sword Attack [1]  |  Dmg: %d"), Dmg), HellfireEmber);
+	}
+	else if (bHasMouse)
 	{
 		const float OrbRadius = L.OrbSize * 0.55f;
 		if (FVector2D::Distance(MousePos, L.HealthCenter) <= OrbRadius)

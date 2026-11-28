@@ -50,12 +50,16 @@ void AGrimVaultPlayerController::SetupInputComponent()
 
 	ClickAction = NewObject<UInputAction>(this);
 	ClickAction->ValueType = EInputActionValueType::Boolean;
-	AttackAction = NewObject<UInputAction>(this);
-	AttackAction->ValueType = EInputActionValueType::Boolean;
+	Skill1Action = NewObject<UInputAction>(this);
+	Skill1Action->ValueType = EInputActionValueType::Boolean;
+	DodgeAction = NewObject<UInputAction>(this);
+	DodgeAction->ValueType = EInputActionValueType::Boolean;
 
 	InputContext = NewObject<UInputMappingContext>(this);
 	InputContext->MapKey(ClickAction, EKeys::LeftMouseButton);
-	InputContext->MapKey(AttackAction, EKeys::RightMouseButton);
+	InputContext->MapKey(Skill1Action, EKeys::One);
+	InputContext->MapKey(Skill1Action, EKeys::NumPadOne);
+	InputContext->MapKey(DodgeAction, EKeys::RightMouseButton);
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
@@ -65,8 +69,9 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(InputComponent);
 	Input->BindAction(ClickAction, ETriggerEvent::Started, this, &AGrimVaultPlayerController::OnClickStarted);
 	Input->BindAction(ClickAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnClickHeld);
-	// Triggered fires every frame while held, so holding the button keeps queueing swings at the cursor.
-	Input->BindAction(AttackAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnAttack);
+	// Triggered fires every frame while held, so holding key 1 keeps queueing swings at the cursor.
+	Input->BindAction(Skill1Action, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnSkill1);
+	Input->BindAction(DodgeAction, ETriggerEvent::Started, this, &AGrimVaultPlayerController::OnDodge);
 }
 
 void AGrimVaultPlayerController::ToggleEnemyAIDebug()
@@ -158,29 +163,69 @@ bool AGrimVaultPlayerController::IsCursorOverHUD() const
 	return GrimHUD && GetMousePosition(MouseX, MouseY) && GrimHUD->IsPointOverHUD(FVector2D(MouseX, MouseY));
 }
 
-void AGrimVaultPlayerController::OnAttack()
+void AGrimVaultPlayerController::OnSkill1()
+{
+	AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn());
+	if (!Hero)
+	{
+		return;
+	}
+
+	FVector Target = Hero->GetActorLocation() + Hero->GetActorForwardVector() * 200.0f;
+	FHitResult Hit;
+	if (!IsCursorOverHUD() && GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	{
+		Target = Hit.ImpactPoint;
+	}
+	Hero->Attack(Target);
+}
+
+void AGrimVaultPlayerController::OnDodge()
 {
 	if (IsCursorOverHUD())
 	{
 		return;
 	}
 	AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn());
-	FHitResult Hit;
-	if (Hero && GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	if (!Hero)
 	{
-		Hero->Attack(Hit.ImpactPoint);
+		return;
 	}
+
+	FVector Target = Hero->GetActorLocation() + Hero->GetActorForwardVector() * 200.0f;
+	FHitResult Hit;
+	if (GetHitResultUnderCursor(ECC_Visibility, false, Hit))
+	{
+		Target = Hit.ImpactPoint;
+	}
+	Hero->Dodge(Target);
 }
 
 void AGrimVaultPlayerController::OnClickStarted()
 {
-	if (IsCursorOverHUD())
+	const AGrimVaultHUD* GrimHUD = Cast<AGrimVaultHUD>(GetHUD());
+	double MouseX = 0.0;
+	double MouseY = 0.0;
+	if (GrimHUD && GetMousePosition(MouseX, MouseY))
 	{
-		return;
+		const FVector2D MousePos(MouseX, MouseY);
+		if (GrimHUD->GetSkillSlotAtPoint(MousePos) == 0)
+		{
+			if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
+			{
+				Hero->Attack(Hero->GetActorLocation() + Hero->GetActorForwardVector() * 200.0f);
+			}
+			return;
+		}
+		if (GrimHUD->IsPointOverHUD(MousePos))
+		{
+			return;
+		}
 	}
 	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
 	{
 		Hero->ClearQueuedAttack();
+		Hero->ClearQueuedDodge();
 	}
 	MoveToCursor();
 }
@@ -233,8 +278,8 @@ void AGrimVaultPlayerController::PlayerTick(float DeltaTime)
 	{
 		return;
 	}
-	// The hero stands still while swinging; a path clicked meanwhile is walked afterwards.
-	if (const AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(ControlledPawn); Hero && Hero->IsAttacking())
+	// The hero stands still while swinging or rolling; a path clicked meanwhile is walked afterwards.
+	if (const AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(ControlledPawn); Hero && (Hero->IsAttacking() || Hero->IsDodging()))
 	{
 		return;
 	}
