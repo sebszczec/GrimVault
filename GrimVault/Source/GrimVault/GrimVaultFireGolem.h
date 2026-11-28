@@ -11,7 +11,7 @@ class UPointLightComponent;
 /**
  * Molten Stone Guardian (FireGolem) enemy built on the shared AGrimVaultEnemy / UGrimVaultEnemyAIComponent framework.
  * Waits in Idle at monster_pack spawns, chases the player using DungeonPathfinder, attacks with Zombie_Scream
- * at 2 m (200 uu), gives up chase and walks back home on leash, and holds its Dead pose while fading its glow.
+ * at 4.5 m (450 uu), gives up chase and walks back home on leash, and holds its Dead pose while fading its glow.
  */
 UCLASS()
 class GRIMVAULT_API AGrimVaultFireGolem : public AGrimVaultEnemy

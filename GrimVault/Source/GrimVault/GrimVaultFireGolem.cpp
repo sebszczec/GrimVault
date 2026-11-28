@@ -73,7 +73,7 @@ AGrimVaultFireGolem::AGrimVaultFireGolem()
 
 	if (AIComponent)
 	{
-		AIComponent->Config.AttackRange = 200.0f;
+		AIComponent->Config.AttackRange = 450.0f;
 	}
 
 	GlowLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("GlowLight"));

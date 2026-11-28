@@ -154,20 +154,25 @@ void UGrimVaultEnemyAIComponent::NotifyAttackFinished()
 	const AActor* Owner = GetOwner();
 	if (!Owner || !Target || !Target->IsAlive() || Target->IsFlying())
 	{
-		StartReturning(false);
+		StartReturning(false, TEXT("TargetInvalid"));
 		return;
 	}
 
 	const double DistToTarget = FVector::Dist2D(Owner->GetActorLocation(), Target->GetActorLocation());
 	const double DistFromHome = FVector::Dist2D(Owner->GetActorLocation(), HomeLocation);
-	if (DistFromHome > Config.MaxLeashDistance)
+	if (DistFromHome > Config.HardLeashDistance)
 	{
-		StartReturning(true);
+		StartReturning(true, TEXT("HardLeash"));
 		return;
 	}
 	if (DistToTarget > Config.LoseAggroRadius)
 	{
-		StartReturning(false);
+		StartReturning(false, TEXT("LoseAggroRadius"));
+		return;
+	}
+	if (DistFromHome > Config.MaxLeashDistance && (DistToTarget > Config.AggroRadius * 0.6f || !HasLineOfSight(Target)))
+	{
+		StartReturning(true, TEXT("MaxLeash"));
 		return;
 	}
 
@@ -221,7 +226,7 @@ void UGrimVaultEnemyAIComponent::TickChasing(float DeltaTime)
 	const AGrimVaultCharacter* Target = CurrentTarget.Get();
 	if (!Target || !Target->IsAlive() || Target->IsFlying())
 	{
-		StartReturning(false);
+		StartReturning(false, TEXT("TargetInvalid"));
 		return;
 	}
 
@@ -230,14 +235,14 @@ void UGrimVaultEnemyAIComponent::TickChasing(float DeltaTime)
 	const double DistToTarget = FVector::Dist2D(OwnerLoc, TargetLoc);
 	const double DistFromHome = FVector::Dist2D(OwnerLoc, HomeLocation);
 
-	if (DistFromHome > Config.MaxLeashDistance)
+	if (DistFromHome > Config.HardLeashDistance)
 	{
-		StartReturning(true);
+		StartReturning(true, TEXT("HardLeash"));
 		return;
 	}
 	if (DistToTarget > Config.LoseAggroRadius)
 	{
-		StartReturning(false);
+		StartReturning(false, TEXT("LoseAggroRadius"));
 		return;
 	}
 
@@ -246,19 +251,27 @@ void UGrimVaultEnemyAIComponent::TickChasing(float DeltaTime)
 	{
 		PerceptionTimer = Config.PerceptionInterval;
 		bHasLOS = HasLineOfSight(Target);
+		bTargetAware = bHasLOS || HasCloseAwareness(Target, Config.CloseChaseRadius);
 	}
 
-	if (bHasLOS)
+	if (DistFromHome > Config.MaxLeashDistance && (DistToTarget > Config.AggroRadius * 0.6f || !bHasLOS))
+	{
+		StartReturning(true, TEXT("MaxLeash"));
+		return;
+	}
+
+	if (bTargetAware)
 	{
 		LastKnownTargetLocation = TargetLoc;
 		TimeSinceLastSeen = 0.0f;
+		TimeAtLastKnown = 0.0f;
 	}
 	else
 	{
 		TimeSinceLastSeen += DeltaTime;
 		if (TimeSinceLastSeen >= Config.LoseSightDuration)
 		{
-			StartReturning(false);
+			StartReturning(false, TEXT("LostSight"));
 			return;
 		}
 	}
@@ -280,16 +293,32 @@ void UGrimVaultEnemyAIComponent::TickChasing(float DeltaTime)
 		return;
 	}
 
-	if (!bHasLOS && FVector::Dist2D(OwnerLoc, LastKnownTargetLocation) <= Config.ArriveDistance)
+	if (!bTargetAware && FVector::Dist2D(OwnerLoc, LastKnownTargetLocation) <= Config.ArriveDistance)
 	{
-		StartReturning(false);
-		return;
+		// Refresh perception right at the last known spot before deciding the player is gone.
+		bHasLOS = HasLineOfSight(Target);
+		bTargetAware = bHasLOS || HasCloseAwareness(Target, Config.CloseChaseRadius);
+		if (bTargetAware)
+		{
+			LastKnownTargetLocation = TargetLoc;
+			TimeSinceLastSeen = 0.0f;
+			TimeAtLastKnown = 0.0f;
+		}
+		else
+		{
+			Owner->GetCharacterMovement()->StopMovementImmediately();
+			FaceLocation(TargetLoc, DeltaTime);
+			TimeAtLastKnown += DeltaTime;
+			if (TimeAtLastKnown >= 1.0f)
+			{
+				StartReturning(false, TEXT("LostAtLastKnown"));
+			}
+			return;
+		}
 	}
 
-	const FVector MoveGoal = bHasLOS ? TargetLoc : LastKnownTargetLocation;
-	const bool bUsePathfinder = !(bHasLOS && DistToTarget <= Config.AttackRange * 1.3f && Dungeon.IsValid() == false)
-		&& Dungeon.IsValid();
-	MoveToward(MoveGoal, DeltaTime, bUsePathfinder);
+	const FVector MoveGoal = bTargetAware ? TargetLoc : LastKnownTargetLocation;
+	MoveToward(MoveGoal, DeltaTime, Dungeon.IsValid());
 }
 
 void UGrimVaultEnemyAIComponent::TickAttacking(float DeltaTime)
@@ -341,12 +370,16 @@ void UGrimVaultEnemyAIComponent::TickReturning(float DeltaTime)
 	if (PerceptionTimer <= 0.0f)
 	{
 		PerceptionTimer = Config.PerceptionInterval;
-		if (!bHardLeash && TimeInReturning >= Config.ReturnReaggroGrace)
+		if (!bHardLeash)
 		{
-			if (const AGrimVaultCharacter* Player = FindPlayerTarget(); Player && CanDetectPlayer(Player))
+			if (const AGrimVaultCharacter* Player = FindPlayerTarget())
 			{
-				StartChasing(Player);
-				return;
+				const bool bCloseReaggro = FVector::Dist2D(OwnerLoc, Player->GetActorLocation()) <= Config.ProximityAggroRadius && HasLineOfSight(Player);
+				if (bCloseReaggro || (TimeInReturning >= Config.ReturnReaggroGrace && CanDetectPlayer(Player)))
+				{
+					StartChasing(Player);
+					return;
+				}
 			}
 		}
 	}
@@ -369,6 +402,45 @@ const AGrimVaultCharacter* UGrimVaultEnemyAIComponent::FindPlayerTarget() const
 	return Hero;
 }
 
+bool UGrimVaultEnemyAIComponent::HasCloseAwareness(const AGrimVaultCharacter* Target, float MaxRadius) const
+{
+	const AActor* Owner = GetOwner();
+	if (!Owner || !Target || MaxRadius <= 0.0f)
+	{
+		return false;
+	}
+
+	const FVector OwnerLoc = Owner->GetActorLocation();
+	const FVector TargetLoc = Target->GetActorLocation();
+	if (FVector::Dist2D(OwnerLoc, TargetLoc) > MaxRadius)
+	{
+		return false;
+	}
+
+	const FVector Start = OwnerLoc + FVector(0.0, 0.0, Config.EyeHeightOffset);
+	const FVector End = TargetLoc + FVector(0.0, 0.0, 40.0);
+	if (IsBlockedByClosedDoor(Start, End))
+	{
+		return false;
+	}
+	if (!Dungeon.IsValid())
+	{
+		return true;
+	}
+
+	TArray<FVector> TempPath;
+	if (DungeonPathfinder::FindPath(*Dungeon.Get(), OwnerLoc, TargetLoc, true, TempPath) && TempPath.Num() > 0)
+	{
+		double PathLength = FVector::Dist2D(OwnerLoc, TempPath[0]);
+		for (int32 Index = 1; Index < TempPath.Num(); ++Index)
+		{
+			PathLength += FVector::Dist2D(TempPath[Index - 1], TempPath[Index]);
+		}
+		return PathLength <= MaxRadius * 1.8f;
+	}
+	return false;
+}
+
 bool UGrimVaultEnemyAIComponent::CanDetectPlayer(const AGrimVaultCharacter* Player) const
 {
 	const AActor* Owner = GetOwner();
@@ -377,40 +449,13 @@ bool UGrimVaultEnemyAIComponent::CanDetectPlayer(const AGrimVaultCharacter* Play
 		return false;
 	}
 
-	const FVector OwnerLoc = Owner->GetActorLocation();
-	const FVector PlayerLoc = Player->GetActorLocation();
-	const double Dist2D = FVector::Dist2D(OwnerLoc, PlayerLoc);
-
+	const double Dist2D = FVector::Dist2D(Owner->GetActorLocation(), Player->GetActorLocation());
 	if (Dist2D <= Config.AggroRadius && HasLineOfSight(Player))
 	{
 		return true;
 	}
 
-	if (Dist2D <= Config.ProximityAggroRadius)
-	{
-		const FVector Start = OwnerLoc + FVector(0.0, 0.0, Config.EyeHeightOffset);
-		const FVector End = PlayerLoc + FVector(0.0, 0.0, 40.0);
-		if (IsBlockedByClosedDoor(Start, End))
-		{
-			return false;
-		}
-		if (!Dungeon.IsValid())
-		{
-			return true;
-		}
-		TArray<FVector> TempPath;
-		if (DungeonPathfinder::FindPath(*Dungeon.Get(), OwnerLoc, PlayerLoc, true, TempPath) && TempPath.Num() > 0)
-		{
-			double PathLength = FVector::Dist2D(OwnerLoc, TempPath[0]);
-			for (int32 Index = 1; Index < TempPath.Num(); ++Index)
-			{
-				PathLength += FVector::Dist2D(TempPath[Index - 1], TempPath[Index]);
-			}
-			return PathLength <= Config.ProximityAggroRadius * 1.8f;
-		}
-	}
-
-	return false;
+	return HasCloseAwareness(Player, Config.ProximityAggroRadius);
 }
 
 bool UGrimVaultEnemyAIComponent::IsBlockedByClosedDoor(const FVector& Start, const FVector& End) const
@@ -442,18 +487,36 @@ bool UGrimVaultEnemyAIComponent::HasLineOfSight(const AActor* Target) const
 
 	const FVector Start = Owner->GetActorLocation() + FVector(0.0, 0.0, Config.EyeHeightOffset);
 	const FVector End = Target->GetActorLocation() + FVector(0.0, 0.0, 40.0);
-	if (IsBlockedByClosedDoor(Start, End))
-	{
-		return false;
-	}
 
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(EnemyLOS), false);
 	for (TActorIterator<APawn> It(World); It; ++It)
 	{
 		Query.AddIgnoredActor(*It);
 	}
-	FHitResult Hit;
-	return !World->LineTraceSingleByChannel(Hit, Start, End, ECC_Visibility, Query);
+
+	auto IsRayClear = [this, World, &Query](const FVector& A, const FVector& B)
+	{
+		if (IsBlockedByClosedDoor(A, B))
+		{
+			return false;
+		}
+		FHitResult Hit;
+		return !World->LineTraceSingleByChannel(Hit, A, B, ECC_Visibility, Query);
+	};
+
+	if (IsRayClear(Start, End))
+	{
+		return true;
+	}
+
+	// Offset laterally so doorway jambs or wall corners do not break LOS when the target is visible past the edge.
+	const FVector Dir2D = (End - Start).GetSafeNormal2D();
+	if (!Dir2D.IsNearlyZero())
+	{
+		const FVector Side = FVector(-Dir2D.Y, Dir2D.X, 0.0) * 45.0;
+		return IsRayClear(Start + Side, End + Side) || IsRayClear(Start - Side, End - Side);
+	}
+	return false;
 }
 
 void UGrimVaultEnemyAIComponent::StartChasing(const AGrimVaultCharacter* Target)
@@ -467,22 +530,28 @@ void UGrimVaultEnemyAIComponent::StartChasing(const AGrimVaultCharacter* Target)
 	CurrentTarget = Target;
 	bHardLeash = false;
 	bHasLOS = HasLineOfSight(Target);
+	bTargetAware = true;
 	LastKnownTargetLocation = Target->GetActorLocation();
 	TimeSinceLastSeen = 0.0f;
+	TimeAtLastKnown = 0.0f;
 	RepathTimer = 0.0f;
 	PerceptionTimer = Config.PerceptionInterval;
+	LastGiveUpReason.Empty();
 	UpdatePath(LastKnownTargetLocation);
 }
 
-void UGrimVaultEnemyAIComponent::StartReturning(bool bInHardLeash)
+void UGrimVaultEnemyAIComponent::StartReturning(bool bInHardLeash, const TCHAR* Reason)
 {
 	EnterState(EGrimVaultEnemyState::Returning);
 	CurrentTarget.Reset();
 	bHardLeash = bInHardLeash;
 	bHasLOS = false;
+	bTargetAware = false;
 	TimeInReturning = 0.0f;
+	TimeAtLastKnown = 0.0f;
 	RepathTimer = 0.0f;
 	PerceptionTimer = Config.PerceptionInterval;
+	LastGiveUpReason = Reason ? Reason : TEXT("");
 	Path.Reset();
 	PathIndex = 0;
 
@@ -607,7 +676,10 @@ void UGrimVaultEnemyAIComponent::DrawDebugInfo() const
 	DrawDebugCircle(World, FloorLoc, Config.AttackRange, 24, FColor::Red, false, -1.0f, 0, 2.0f, FVector(1, 0, 0), FVector(0, 1, 0), false);
 	DrawDebugLine(World, Loc, HomeLocation, FColor::Blue, false, -1.0f, 0, 1.5f);
 
-	const FString Label = FString::Printf(TEXT("%s (LOS:%d)"), StateName(State), bHasLOS ? 1 : 0);
+	const float DistHome = static_cast<float>(FVector::Dist2D(Loc, HomeLocation));
+	const FString ReasonSuffix = LastGiveUpReason.IsEmpty() ? FString() : FString::Printf(TEXT(" [%s]"), *LastGiveUpReason);
+	const FString Label = FString::Printf(TEXT("%s (LOS:%d Aware:%d Home:%.0f)%s"),
+		StateName(State), bHasLOS ? 1 : 0, bTargetAware ? 1 : 0, DistHome, *ReasonSuffix);
 	DrawDebugString(World, Loc + FVector(0.0, 0.0, 240.0), Label, nullptr, FColor::White, 0.0f, true);
 
 	if (Path.IsValidIndex(PathIndex))

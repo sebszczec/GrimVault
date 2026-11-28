@@ -36,29 +36,37 @@ struct GRIMVAULT_API FGrimVaultEnemyAIConfig
 	UPROPERTY(EditAnywhere, Category = "Perception", meta = (ClampMin = "0.0"))
 	float ProximityAggroRadius = 350.0f;
 
+	/** Close-range awareness radius maintained during an active chase even if a pillar/corner briefly breaks LOS. */
+	UPROPERTY(EditAnywhere, Category = "Perception", meta = (ClampMin = "0.0"))
+	float CloseChaseRadius = 600.0f;
+
 	/** Distance from player at which an active chase is abandoned (hysteresis above AggroRadius). */
 	UPROPERTY(EditAnywhere, Category = "Leash", meta = (ClampMin = "100.0"))
 	float LoseAggroRadius = 2200.0f;
 
-	/** Maximum distance from HomeLocation before forcing a hard return home. */
+	/** Soft home leash: triggers return if enemy is beyond this from HomeLocation AND target is disengaging or out of sight. */
 	UPROPERTY(EditAnywhere, Category = "Leash", meta = (ClampMin = "100.0"))
-	float MaxLeashDistance = 2600.0f;
+	float MaxLeashDistance = 3600.0f;
+
+	/** Absolute maximum distance from HomeLocation before always forcing a hard return home. */
+	UPROPERTY(EditAnywhere, Category = "Leash", meta = (ClampMin = "100.0"))
+	float HardLeashDistance = 5200.0f;
 
 	/** Seconds spent pursuing last known location after losing line of sight before giving up. */
 	UPROPERTY(EditAnywhere, Category = "Leash", meta = (ClampMin = "0.1"))
 	float LoseSightDuration = 4.0f;
 
-	/** Distance from target (center-to-center) at which the enemy triggers its attack (200 uu = 2 m). */
+	/** Distance from target (center-to-center) at which the enemy triggers its attack (default 280 uu = 2.8 m). */
 	UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "50.0"))
-	float AttackRange = 200.0f;
+	float AttackRange = 280.0f;
 
 	/** Cooldown between attacks in seconds. */
 	UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "0.0"))
 	float AttackCooldown = 1.0f;
 
-	/** Grace period after entering Returning before the enemy can re-aggro (unless hard-leashed). */
+	/** Grace period after entering Returning before the enemy can re-aggro via normal sight (unless hard-leashed). */
 	UPROPERTY(EditAnywhere, Category = "Leash", meta = (ClampMin = "0.0"))
-	float ReturnReaggroGrace = 1.5f;
+	float ReturnReaggroGrace = 0.75f;
 
 	/** Interval between A* path recomputations while chasing or returning. */
 	UPROPERTY(EditAnywhere, Category = "Navigation", meta = (ClampMin = "0.05"))
@@ -134,11 +142,12 @@ private:
 
 	const AGrimVaultCharacter* FindPlayerTarget() const;
 	bool CanDetectPlayer(const AGrimVaultCharacter* Player) const;
+	bool HasCloseAwareness(const AGrimVaultCharacter* Target, float MaxRadius) const;
 	bool HasLineOfSight(const AActor* Target) const;
 	bool IsBlockedByClosedDoor(const FVector& Start, const FVector& End) const;
 
 	void StartChasing(const AGrimVaultCharacter* Target);
-	void StartReturning(bool bInHardLeash);
+	void StartReturning(bool bInHardLeash, const TCHAR* Reason = TEXT(""));
 	void MoveToward(const FVector& Destination, float DeltaTime, bool bUsePathfinder);
 	void UpdatePath(const FVector& Destination);
 	void FaceLocation(const FVector& TargetLocation, float DeltaTime, float TurnRate = 540.0f) const;
@@ -152,17 +161,20 @@ private:
 	FRotator HomeRotation = FRotator::ZeroRotator;
 	FVector LastKnownTargetLocation = FVector::ZeroVector;
 	FVector LastPathGoal = FVector::ZeroVector;
+	FString LastGiveUpReason;
 
 	TArray<FVector> Path;
 	int32 PathIndex = 0;
 
 	bool bInitialized = false;
 	bool bHasLOS = false;
+	bool bTargetAware = false;
 	bool bHardLeash = false;
 
 	float PerceptionTimer = 0.0f;
 	float RepathTimer = 0.0f;
 	float TimeSinceLastSeen = 0.0f;
+	float TimeAtLastKnown = 0.0f;
 	float AttackCooldownRemaining = 0.0f;
 	float TimeInReturning = 0.0f;
 };
