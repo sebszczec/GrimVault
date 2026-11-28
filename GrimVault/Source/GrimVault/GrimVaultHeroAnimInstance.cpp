@@ -8,6 +8,7 @@
 #include "AnimationRuntime.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Pawn.h"
+#include "GrimVaultCharacter.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -28,11 +29,18 @@ void FGrimVaultLocomotionNode::Update_AnyThread(const FAnimationUpdateContext& C
 	const float DeltaTime = Context.GetDeltaTime();
 	IdleTime = FMath::Fmod(IdleTime + DeltaTime, static_cast<double>(Idle->GetPlayLength()));
 
+	if (Speed < 5.0f)
+	{
+		MoveWeight = 0.0f;
+		RunAlpha = 0.0f;
+		return;
+	}
+
 	if (!Walk)
 	{
 		MoveWeight = FMath::Clamp(Speed / WalkSpeed, 0.0f, 1.0f);
 		RunAlpha = 1.0f;
-		const float PlayRate = FMath::Clamp(Speed / RunSpeed, 0.5f, 2.0f);
+		const float PlayRate = FMath::Clamp(Speed / RunSpeed, 0.6f, 1.65f);
 		Phase = FMath::Frac(Phase + DeltaTime * PlayRate / Run->GetPlayLength());
 		return;
 	}
@@ -46,8 +54,8 @@ void FGrimVaultLocomotionNode::Update_AnyThread(const FAnimationUpdateContext& C
 
 	const float CycleLength = FMath::Lerp(Walk->GetPlayLength(), Run->GetPlayLength(), RunAlpha);
 	const float NaturalSpeed = FMath::Lerp(WalkSpeed, RunSpeed, RunAlpha);
-	// Beyond twice the clip's own speed the feet slide anyway; a faster cycle would only look frantic.
-	const float PlayRate = FMath::Clamp(Speed / NaturalSpeed, 0.5f, 2.0f);
+	// Clamp play rate around the clip's natural stride speed to avoid treadmill sliding.
+	const float PlayRate = FMath::Clamp(Speed / NaturalSpeed, 0.6f, 1.65f);
 	Phase = FMath::Frac(Phase + DeltaTime * PlayRate / CycleLength);
 }
 
@@ -119,12 +127,20 @@ void FGrimVaultPelvisLockNode::CacheBones_AnyThread(const FAnimationCacheBonesCo
 void FGrimVaultPelvisLockNode::Update_AnyThread(const FAnimationUpdateContext& Context)
 {
 	Source.Update(Context);
+	if (bSnapLock)
+	{
+		LockAlpha = 1.0f;
+	}
+	else
+	{
+		LockAlpha = FMath::FInterpConstantTo(LockAlpha, bAllowSway ? 0.0f : 1.0f, Context.GetDeltaTime(), 8.0f);
+	}
 }
 
 void FGrimVaultPelvisLockNode::Evaluate_AnyThread(FPoseContext& Output)
 {
 	Source.Evaluate(Output);
-	if (Output.Pose.GetNumBones() <= 0)
+	if (LockAlpha <= 0.0f || Output.Pose.GetNumBones() <= 0)
 	{
 		return;
 	}
@@ -144,16 +160,16 @@ void FGrimVaultPelvisLockNode::Evaluate_AnyThread(FPoseContext& Output)
 
 	const FTransform TargetCS = Output.Pose[TargetIdx] * ParentCS;
 	FVector LockedCSLoc = TargetCS.GetTranslation();
-	LockedCSLoc.X = 0.0;
-	LockedCSLoc.Y = 0.0;
+	LockedCSLoc.X = FMath::Lerp(LockedCSLoc.X, 0.0, static_cast<double>(LockAlpha));
+	LockedCSLoc.Y = FMath::Lerp(LockedCSLoc.Y, 0.0, static_cast<double>(LockAlpha));
 	Output.Pose[TargetIdx].SetTranslation(ParentCS.InverseTransformPosition(LockedCSLoc));
 
 	if (TargetIdx != FCompactPoseBoneIndex(0))
 	{
 		FTransform& RootTransform = Output.Pose[FCompactPoseBoneIndex(0)];
 		FVector RootLoc = RootTransform.GetTranslation();
-		RootLoc.X = 0.0;
-		RootLoc.Y = 0.0;
+		RootLoc.X = FMath::Lerp(RootLoc.X, 0.0, static_cast<double>(LockAlpha));
+		RootLoc.Y = FMath::Lerp(RootLoc.Y, 0.0, static_cast<double>(LockAlpha));
 		RootTransform.SetTranslation(RootLoc);
 	}
 }
@@ -179,6 +195,9 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 	Locomotion.RunSpeed = FMath::Max(Hero->RunSpeed, Hero->WalkSpeed + 1.0f);
 	// Speed in the clips' own units: a scaled-up body covers more ground per step.
 	const APawn* Pawn = InAnimInstance->TryGetPawnOwner();
+	const AGrimVaultCharacter* HeroChar = Cast<AGrimVaultCharacter>(Pawn);
+	PelvisLock.bSnapLock = HeroChar && HeroChar->IsDodging();
+	PelvisLock.bAllowSway = HeroChar && HeroChar->IsAttacking() && !HeroChar->IsDodging();
 	const USkeletalMeshComponent* Body = InAnimInstance->GetSkelMeshComponent();
 	const float MeshScale = Body ? FMath::Max(Body->GetComponentScale().Z, UE_KINDA_SMALL_NUMBER) : 1.0f;
 	Locomotion.Speed = Pawn ? Pawn->GetVelocity().Size2D() / MeshScale : 0.0f;
@@ -194,9 +213,10 @@ void FGrimVaultHeroAnimProxy::GetCustomNodes(TArray<FAnimNode_Base*>& OutNodes)
 UGrimVaultHeroAnimInstance::UGrimVaultHeroAnimInstance()
 {
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> IdleAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Combat_Stance.A_Warlord_Combat_Stance"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Walking.A_Warlord_Walking"));
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> RunAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Running.A_Warlord_Running"));
 	Idle = IdleAnim.Object;
-	Walk = nullptr;
+	Walk = WalkAnim.Object;
 	Run = RunAnim.Object;
 }
 

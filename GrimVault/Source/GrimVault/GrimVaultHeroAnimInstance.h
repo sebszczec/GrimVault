@@ -21,8 +21,8 @@ struct FGrimVaultLocomotionNode : public FAnimNode_Base
 	const UAnimSequence* Walk = nullptr;
 	const UAnimSequence* Run = nullptr;
 	/** Ground speeds (uu/s) at which the walk and run clips play at rate 1. */
-	float WalkSpeed = 140.0f;
-	float RunSpeed = 300.0f;
+	float WalkSpeed = 135.0f;
+	float RunSpeed = 405.0f;
 	/** Current ground speed, set every frame by the proxy. */
 	float Speed = 0.0f;
 
@@ -39,10 +39,12 @@ private:
 	float RunAlpha = 0.0f;
 };
 
-/** Post-processes the final pose in component space to keep pelvis XY centered across all hero clips. */
+/** Post-processes the final pose in component space to keep pelvis XY centered for idle/locomotion/dodge while allowing natural sway during attacks. */
 struct FGrimVaultPelvisLockNode : public FAnimNode_Base
 {
 	FPoseLink Source;
+	bool bAllowSway = false;
+	bool bSnapLock = false;
 
 	virtual void Initialize_AnyThread(const FAnimationInitializeContext& Context) override;
 	virtual void CacheBones_AnyThread(const FAnimationCacheBonesContext& Context) override;
@@ -51,6 +53,7 @@ struct FGrimVaultPelvisLockNode : public FAnimNode_Base
 
 private:
 	FCompactPoseBoneIndex PelvisBoneIndex = FCompactPoseBoneIndex(INDEX_NONE);
+	float LockAlpha = 1.0f;
 };
 
 /** The hero's anim graph, built in code: locomotion -> default slot (attacks/dodge) -> pelvis XY center -> output. */
@@ -92,11 +95,11 @@ public:
 
 	/** Ground speed (uu/s) the walk clip was made for; it plays faster or slower to match. */
 	UPROPERTY(EditAnywhere, Category = "Locomotion")
-	float WalkSpeed = 140.0f;
+	float WalkSpeed = 135.0f;
 
 	/** Ground speed (uu/s) the run clip was made for. */
 	UPROPERTY(EditAnywhere, Category = "Locomotion")
-	float RunSpeed = 300.0f;
+	float RunSpeed = 405.0f;
 
 protected:
 	virtual FAnimInstanceProxy* CreateAnimInstanceProxy() override;

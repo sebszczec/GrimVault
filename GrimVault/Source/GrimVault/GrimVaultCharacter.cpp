@@ -35,7 +35,7 @@
 namespace
 {
 	constexpr float WalkSpeed = 600.0f;
-	constexpr float RunSpeed = 1400.0f;
+	constexpr float RunSpeed = 1000.0f;
 	constexpr float FlySpeed = 1500.0f;
 	constexpr float FastFlySpeed = 4000.0f;
 	constexpr float MinArmLength = 800.0f;
@@ -91,10 +91,14 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 
 	UCharacterMovementComponent* Movement = GetCharacterMovement();
 	Movement->bOrientRotationToMovement = true;
-	Movement->RotationRate = FRotator(0.0f, 720.0f, 0.0f);
+	Movement->RotationRate = FRotator(0.0f, 1140.0f, 0.0f);
 	Movement->JumpZVelocity = 600.0f;
 	Movement->AirControl = 0.4f;
 	Movement->MaxWalkSpeed = WalkSpeed;
+	Movement->MaxAcceleration = 4200.0f;
+	Movement->BrakingDecelerationWalking = 5600.0f;
+	Movement->GroundFriction = 10.0f;
+	Movement->BrakingFrictionFactor = 1.5f;
 	Movement->MaxFlySpeed = FlySpeed;
 	Movement->BrakingDecelerationFlying = 6000.0f;
 
@@ -304,7 +308,7 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 			const float Length = DodgeMontage->GetPlayLength();
 			const float Alpha = Length > 0.0f ? FMath::Clamp(AnimInstance->Montage_GetPosition(DodgeMontage) / Length, 0.0f, 1.0f) : 1.0f;
 			constexpr float MoveStart = 0.08f;
-			constexpr float MoveEnd = 0.82f;
+			constexpr float MoveEnd = 0.72f;
 			const float PrevU = FMath::Clamp((LastDodgeAlpha - MoveStart) / (MoveEnd - MoveStart), 0.0f, 1.0f);
 			const float CurrU = FMath::Clamp((Alpha - MoveStart) / (MoveEnd - MoveStart), 0.0f, 1.0f);
 			const float PrevFrac = 0.5f * (1.0f - FMath::Cos(UE_PI * PrevU));

@@ -244,7 +244,7 @@ private:
 	FVector DodgeDirection = FVector::ForwardVector;
 	FVector QueuedDodgeTarget = FVector::ZeroVector;
 	double NextDodgeAllowedTime = 0.0;
-	float SavedMaxAcceleration = 2048.0f;
+	float SavedMaxAcceleration = 4200.0f;
 	/** 0..1, eases the weapon light in and out around a swing. */
 	float WeaponLightFade = 0.0f;
 	float WeaponLightTime = 0.0f;
