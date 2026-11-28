@@ -6,6 +6,8 @@ GrimVault/DerivedDataCache/
 GrimVault/.vs/
 GrimVault/*.sln
 GrimVault/*.slnx
+GrimVault/*.code-workspace
+GrimVault/.vscode/
 GrimVault/Content/Developers/
 GrimVault/Content/Collections/
 GrimVault/Plugins/*/Binaries/

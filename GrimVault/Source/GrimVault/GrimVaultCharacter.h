@@ -165,5 +165,5 @@ private:
 	bool bFlying = false;
 	bool bFast = false;
 	bool bOverview = false;
-	float ArmLength = 1600.0f;
+	float ArmLength = 3000.0f;
 };
