@@ -3,77 +3,8 @@
 #include "GrimVaultEnemyAnimInstance.h"
 
 #include "Animation/AnimSequence.h"
-#include "Animation/AnimationPoseData.h"
-#include "AnimationRuntime.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Pawn.h"
-
-namespace
-{
-	void SampleEnemyDeathPose(const UAnimSequence* Sequence, double Time, FPoseContext& Pose)
-	{
-		FAnimationPoseData PoseData(Pose);
-		Sequence->GetAnimationPose(PoseData, FAnimExtractContext(Time, false, {}, false));
-	}
-}
-
-void FGrimVaultEnemyDeathNode::Initialize_AnyThread(const FAnimationInitializeContext& Context)
-{
-	FAnimNode_Base::Initialize_AnyThread(Context);
-	Source.Initialize(Context);
-}
-
-void FGrimVaultEnemyDeathNode::CacheBones_AnyThread(const FAnimationCacheBonesContext& Context)
-{
-	Source.CacheBones(Context);
-}
-
-void FGrimVaultEnemyDeathNode::Update_AnyThread(const FAnimationUpdateContext& Context)
-{
-	const float Delta = Context.GetDeltaTime();
-	if (!bDead)
-	{
-		DeadTime = 0.0;
-		DeathAlpha = 0.0f;
-		Source.Update(Context);
-		return;
-	}
-
-	DeathAlpha = FMath::Min(1.0f, DeathAlpha + Delta / FMath::Max(BlendTime, 0.01f));
-	if (DeadAnim)
-	{
-		const double MaxDeadTime = FMath::Max(0.0, static_cast<double>(DeadAnim->GetPlayLength()) - 0.001);
-		DeadTime = FMath::Min(DeadTime + static_cast<double>(Delta), MaxDeadTime);
-	}
-	else
-	{
-		DeadTime = 0.0;
-	}
-	if (DeathAlpha < 1.0f)
-	{
-		Source.Update(Context);
-	}
-}
-
-void FGrimVaultEnemyDeathNode::Evaluate_AnyThread(FPoseContext& Output)
-{
-	if (!bDead || !DeadAnim)
-	{
-		Source.Evaluate(Output);
-		return;
-	}
-	if (DeathAlpha >= 1.0f)
-	{
-		SampleEnemyDeathPose(DeadAnim, DeadTime, Output);
-		return;
-	}
-
-	Source.Evaluate(Output);
-	FAnimationPoseData OutputData(Output);
-	FPoseContext DeadPose(Output);
-	SampleEnemyDeathPose(DeadAnim, DeadTime, DeadPose);
-	FAnimationRuntime::BlendTwoPosesTogetherInPlace(OutputData, FAnimationPoseData(DeadPose), 1.0f - DeathAlpha);
-}
 
 FGrimVaultEnemyAnimProxy::FGrimVaultEnemyAnimProxy(UAnimInstance* InAnimInstance)
 	: FAnimInstanceProxy(InAnimInstance)

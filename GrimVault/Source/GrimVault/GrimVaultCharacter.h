@@ -133,6 +133,14 @@ public:
 	void ModifyHealth(float Delta);
 	void ModifyMana(float Delta);
 
+	/** Applies damage unless dead, flying, or inside Roll Dodge i-frames; triggers Die() at 0 HP. */
+	bool ApplyDamage(float Amount, AActor* InstigatorActor = nullptr);
+	/** Cancels active actions, stops movement, and plays A_Warlord_Dying_Backwards. */
+	void Die();
+	/** Restores full Health/Mana and exits the dead state (e.g. on dungeon rebuild with R). */
+	void Revive();
+	double GetLastDamagedTime() const { return LastDamagedTime; }
+
 	float GetBaseDamage() const { return BaseDamage; }
 	float GetDamage() const;
 	void SetBaseDamage(float NewBaseDamage);
@@ -178,6 +186,7 @@ private:
 	void ToggleFly();
 	void ToggleOverview();
 	void ReloadLevel();
+	void TryJump();
 
 	void ApplySpeeds();
 	float ComputeEffectiveGroundSpeed(float BaseSpeed) const;
@@ -344,4 +353,5 @@ private:
 	bool bFast = false;
 	bool bOverview = false;
 	float ArmLength = 3000.0f;
+	double LastDamagedTime = -1000.0;
 };

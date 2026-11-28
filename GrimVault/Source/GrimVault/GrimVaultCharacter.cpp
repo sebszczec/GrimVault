@@ -226,6 +226,104 @@ void AGrimVaultCharacter::ModifyMana(float Delta)
 	SetMana(Mana + Delta);
 }
 
+bool AGrimVaultCharacter::ApplyDamage(float Amount, AActor* InstigatorActor)
+{
+	if (!IsAlive() || bFlying || Amount <= 0.0f || IsDodgeInvulnerable())
+	{
+		return false;
+	}
+
+	Health = FMath::Max(0.0f, Health - Amount);
+	if (const UWorld* World = GetWorld())
+	{
+		LastDamagedTime = World->GetTimeSeconds();
+	}
+	UE_LOG(LogTemp, Log, TEXT("Hero took %.1f damage from %s (Life: %.1f / %.1f)"),
+		Amount,
+		InstigatorActor ? *InstigatorActor->GetName() : TEXT("Unknown"),
+		Health,
+		MaxHealth);
+
+	if (Health <= 0.0f)
+	{
+		Die();
+	}
+	return true;
+}
+
+void AGrimVaultCharacter::Die()
+{
+	bAttackQueued = false;
+	bDodgeQueued = false;
+	DodgeChainCount = 0;
+
+	UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	if (bAttacking)
+	{
+		bAttacking = false;
+		SetAttackEffects(false);
+		if (AnimInstance && AttackMontage)
+		{
+			AnimInstance->Montage_Stop(0.1f, AttackMontage);
+		}
+		AttackMontage = nullptr;
+	}
+	if (bDodging)
+	{
+		bDodging = false;
+		if (AnimInstance && DodgeMontage)
+		{
+			AnimInstance->Montage_Stop(0.1f, DodgeMontage);
+		}
+		DodgeMontage = nullptr;
+	}
+
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+	}
+	if (UGrimVaultHeroAnimInstance* HeroAnim = Cast<UGrimVaultHeroAnimInstance>(AnimInstance))
+	{
+		HeroAnim->SetDead(true);
+	}
+	UE_LOG(LogTemp, Log, TEXT("Hero died (Life reached 0). Press R to restart."));
+}
+
+void AGrimVaultCharacter::Revive()
+{
+	Health = MaxHealth;
+	Mana = MaxMana;
+	LastDamagedTime = -1000.0;
+	bAttacking = false;
+	bAttackHitApplied = false;
+	bAttackQueued = false;
+	bDodging = false;
+	bDodgeQueued = false;
+	DodgeChainCount = 0;
+	NextDodgeAllowedTime = 0.0;
+	AttackMontage = nullptr;
+	DodgeMontage = nullptr;
+	SetAttackEffects(false);
+
+	if (UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr)
+	{
+		AnimInstance->StopAllMontages(0.05f);
+		if (UGrimVaultHeroAnimInstance* HeroAnim = Cast<UGrimVaultHeroAnimInstance>(AnimInstance))
+		{
+			HeroAnim->SetDead(false);
+		}
+	}
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		Movement->StopMovementImmediately();
+		if (!bFlying)
+		{
+			Movement->SetMovementMode(MOVE_Walking);
+		}
+	}
+	ApplySpeeds();
+}
+
 float AGrimVaultCharacter::GetDamage() const
 {
 	return BaseDamage + (CurrentWeapon ? CurrentWeapon->Damage : 0.0f);
@@ -1069,7 +1167,7 @@ void AGrimVaultCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AGrimVaultCharacter::Move);
 	Input->BindAction(VerticalAction, ETriggerEvent::Triggered, this, &AGrimVaultCharacter::MoveVertical);
 	Input->BindAction(ZoomAction, ETriggerEvent::Triggered, this, &AGrimVaultCharacter::Zoom);
-	Input->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
+	Input->BindAction(JumpAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::TryJump);
 	Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 	Input->BindAction(FastAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::StartFast);
 	Input->BindAction(FastAction, ETriggerEvent::Completed, this, &AGrimVaultCharacter::StopFast);
@@ -1078,9 +1176,17 @@ void AGrimVaultCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::ReloadLevel);
 }
 
+void AGrimVaultCharacter::TryJump()
+{
+	if (IsAlive() && !bAttacking && !bDodging && !bFlying)
+	{
+		Jump();
+	}
+}
+
 void AGrimVaultCharacter::Move(const FInputActionValue& Value)
 {
-	if (bAttacking || bDodging)
+	if (!IsAlive() || bAttacking || bDodging)
 	{
 		return;
 	}

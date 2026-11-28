@@ -56,8 +56,10 @@ Animacja ruchu przy celowaniu prawą gałką (`AGrimVaultCharacter::IsGamepadAim
 
 ## 3. Statystyki i walka (Damage)
 
-### Zasoby bohatera i prędkość ruchu
-- **Health (Life):** `MaxHealth = 100.0f`, `Health = 100.0f` (`GetHealth()`, `GetMaxHealth()`, `GetHealthPercent()`, `SetHealth()`, `ModifyHealth()`, `IsAlive()`).
+### Zasoby bohatera, obrażenia przyjmowane i śmierć
+- **Health (Life):** `MaxHealth = 100.0f`, `Health = 100.0f` (`GetHealth()`, `GetMaxHealth()`, `GetHealthPercent()`, `SetHealth()`, `ModifyHealth()`, `ApplyDamage()`, `Die()`, `Revive()`, `IsAlive()`).
+- **Otrzymywanie obrażeń (`ApplyDamage`):** redukuje `Health`, zapisuje `LastDamagedTime` (kula życia w HUD pokazuje płynny ubytek `HealthTrail`, bez migania krawędzi ekranu). Obrażenia są ignorowane, gdy bohater nie żyje, lata (`F`), lub znajduje się w oknie nietykalności uniku (`IsDodgeInvulnerable()`).
+- **Śmierć i restart (`Die` / `Revive`):** po spadku `Health` do `0` przerywa bieżący atak/unik, zatrzymuje ruch i płynnie przechodzi do klipu `A_Warlord_Dying_Backwards` (węzeł `FGrimVaultDeathNode` na końcu grafu animacji). HUD wyświetla ekran `YOU DIED — Press R to restart`. Klawisz `R` (`RebuildDungeon`) wywołuje `Revive()`, przywracając pełne HP/Manę i czyszcząc kałuże lawy.
 - **Mana:** `MaxMana = 100.0f`, `Mana = 100.0f` (`GetMana()`, `GetMaxMana()`, `GetManaPercent()`, `SetMana()`, `ModifyMana()`).
 - **Prędkość ruchu i bonusy ze sprzętu (`MoveSpeedModifiers`):**
   $$\text{EffectiveSpeed} = (\text{BaseSpeed} + \sum \text{FlatBonus}) \times (1 + \sum \text{PercentBonus})$$
@@ -93,7 +95,8 @@ Animacja ruchu przy celowaniu prawą gałką (`AGrimVaultCharacter::IsGamepadAim
 - Graf animacji budowany w czystym C++ (`FGrimVaultHeroAnimProxy`), bez Animation Blueprint:
   - `FGrimVaultLocomotionNode`: płynne mieszanie `Idle ↔ Walk ↔ Run` (`A_Warlord_Walking` przy `WalkSpeed = 135 uu/s` w skali klipu, `A_Warlord_Running` przy `RunSpeed = 405 uu/s`) na podstawie `Velocity.Size2D() / BodyScale` (z martwą strefą `< 5 uu/s`), z tempem klipu dopasowanym do długości kroku (`ComputePlayRate`: liniowo do `1.75×`, miękka kompresja do `MaxLocomotionPlayRate = 2.5×`). Ruch tyłem do facingu odtwarza ten cykl wstecz (histereza ±0.15 wokół 90°), a ruch bokiem płynnie crossfaduje osobne klipy `A_Warlord_Strafe_Left` (`StrafeLeftSpeed = 120`) i `A_Warlord_Strafe_Right` (`StrafeRightSpeed = 100`) z niezależnymi wagami i fazami (`SmoothStep(0.40, 0.85)`, miękka kompresja do `MaxStrafePlayRate = 2.65×`).
   - `FAnimNode_Slot` (`DefaultSlot`): nakłada dynamiczne montaże ataku (`AttackPlayRate` z `UGrimVaultWeaponData`) oraz uniku (`A_Warlord_Roll_Dodge_3`).
-  - `FGrimVaultPelvisLockNode` (węzeł wyjściowy): w przestrzeni komponentu utrzymuje translację `X/Y` kości `pelvis` w centrum kapsuły `(0, 0)` dla `Combat_Stance`, `Walking`, `Running` oraz `Roll_Dodge_3` (natychmiastowa blokada przy uniku), natomiast podczas ataku (`Left_Slash`) płynnie zwalnia blokadę (`bAllowSway`), zachowując naturalne przenoszenie ciężaru ciała bez ślizgania się stóp.
+  - `FGrimVaultPelvisLockNode`: w przestrzeni komponentu utrzymuje translację `X/Y` kości `pelvis` w centrum kapsuły `(0, 0)` dla `Combat_Stance`, `Walking`, `Running` oraz `Roll_Dodge_3` (natychmiastowa blokada przy uniku), natomiast podczas ataku (`Left_Slash`) oraz śmierci płynnie zwalnia blokadę (`bAllowSway`), zachowując naturalne przenoszenie ciężaru ciała bez ślizgania się stóp.
+  - `FGrimVaultDeathNode` (węzeł wyjściowy): gdy `bDead == true`, płynnie miesza (`0.15 s`) pozę do `A_Warlord_Dying_Backwards` i zatrzymuje ją na ostatniej klatce aż do `Revive()`.
 
 ---
 

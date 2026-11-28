@@ -38,6 +38,8 @@ public:
 
 	bool IsDead() const { return bDead; }
 	bool IsAttacking() const { return bAttacking; }
+	/** Angular turn rate (deg/s) while in Attacking state; <= 0 locks rotation. */
+	virtual float GetAttackTurnRate() const { return 540.0f; }
 	float GetHealth() const { return Health; }
 	float GetMaxHealth() const { return MaxHealth; }
 	float GetHealthPercent() const { return MaxHealth > 0.0f ? FMath::Clamp(Health / MaxHealth, 0.0f, 1.0f) : 0.0f; }
@@ -51,6 +53,13 @@ protected:
 	virtual void BeginPlay() override;
 	/** Hook for subclasses (e.g. fading lights or effects on death). */
 	virtual void OnDied() {}
+	/** Hooks for subclasses driving custom attack VFX/damage synced to AttackAnim. */
+	virtual void OnAttackStarted(AActor* Target) {}
+	virtual void OnAttackEnded(bool bInterrupted) {}
+
+	/** Normalized 0..1 progress of ActiveAttackMontage, or -1 if not attacking. */
+	float GetActiveAttackProgress() const;
+	AActor* GetActiveAttackTarget() const { return ActiveAttackTarget.Get(); }
 
 	UPROPERTY(VisibleAnywhere, Category = "AI")
 	TObjectPtr<UGrimVaultEnemyAIComponent> AIComponent;
@@ -101,6 +110,8 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> ActiveAttackMontage;
+
+	TWeakObjectPtr<AActor> ActiveAttackTarget;
 
 	bool bDead = false;
 	bool bAttacking = false;

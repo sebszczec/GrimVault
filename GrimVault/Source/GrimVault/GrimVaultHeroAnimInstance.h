@@ -91,17 +91,39 @@ private:
 	float LockAlpha = 1.0f;
 };
 
-/** The hero's anim graph, built in code: locomotion -> default slot (attacks/dodge) -> pelvis XY center -> output. */
+/**
+ * Blends smoothly from the active pose into a non-looping death clip
+ * and holds the final frame once finished; resets cleanly if revived.
+ */
+struct FGrimVaultDeathNode : public FAnimNode_Base
+{
+	FPoseLink Source;
+	const UAnimSequence* DeadAnim = nullptr;
+	bool bDead = false;
+	float BlendTime = 0.15f;
+
+	virtual void Initialize_AnyThread(const FAnimationInitializeContext& Context) override;
+	virtual void CacheBones_AnyThread(const FAnimationCacheBonesContext& Context) override;
+	virtual void Update_AnyThread(const FAnimationUpdateContext& Context) override;
+	virtual void Evaluate_AnyThread(FPoseContext& Output) override;
+
+private:
+	double DeadTime = 0.0;
+	float DeathAlpha = 0.0f;
+};
+
+/** The hero's anim graph, built in code: locomotion -> default slot (attacks/dodge) -> pelvis XY center -> death blend -> output. */
 struct FGrimVaultHeroAnimProxy : public FAnimInstanceProxy
 {
 	explicit FGrimVaultHeroAnimProxy(UAnimInstance* InAnimInstance);
 
 protected:
 	virtual void PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds) override;
-	virtual FAnimNode_Base* GetCustomRootNode() override { return &PelvisLock; }
+	virtual FAnimNode_Base* GetCustomRootNode() override { return &DeathNode; }
 	virtual void GetCustomNodes(TArray<FAnimNode_Base*>& OutNodes) override;
 
 private:
+	FGrimVaultDeathNode DeathNode;
 	FGrimVaultPelvisLockNode PelvisLock;
 	FAnimNode_Slot Slot;
 	FGrimVaultLocomotionNode Locomotion;
@@ -118,6 +140,9 @@ class GRIMVAULT_API UGrimVaultHeroAnimInstance : public UAnimInstance
 
 public:
 	UGrimVaultHeroAnimInstance();
+
+	void SetDead(bool bInDead) { bDead = bInDead; }
+	bool IsDead() const { return bDead; }
 
 	UPROPERTY(EditAnywhere, Category = "Locomotion")
 	TObjectPtr<UAnimSequence> Idle;
@@ -141,6 +166,12 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Locomotion")
 	TObjectPtr<UAnimSequence> StrafeBackward;
+
+	UPROPERTY(EditAnywhere, Category = "Death")
+	TObjectPtr<UAnimSequence> Dead;
+
+	UPROPERTY(Transient)
+	bool bDead = false;
 
 	UPROPERTY(EditAnywhere, Category = "Locomotion", meta = (ClampMin = "1.0"))
 	float StrafeForwardSpeed = 110.0f;

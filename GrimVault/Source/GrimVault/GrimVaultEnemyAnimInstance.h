@@ -12,26 +12,7 @@
 
 class UAnimSequence;
 
-/**
- * Blends smoothly from the active locomotion/slot pose into a non-looping death clip
- * and holds the final frame once finished.
- */
-struct FGrimVaultEnemyDeathNode : public FAnimNode_Base
-{
-	FPoseLink Source;
-	const UAnimSequence* DeadAnim = nullptr;
-	bool bDead = false;
-	float BlendTime = 0.15f;
-
-	virtual void Initialize_AnyThread(const FAnimationInitializeContext& Context) override;
-	virtual void CacheBones_AnyThread(const FAnimationCacheBonesContext& Context) override;
-	virtual void Update_AnyThread(const FAnimationUpdateContext& Context) override;
-	virtual void Evaluate_AnyThread(FPoseContext& Output) override;
-
-private:
-	double DeadTime = 0.0;
-	float DeathAlpha = 0.0f;
-};
+using FGrimVaultEnemyDeathNode = FGrimVaultDeathNode;
 
 /**
  * Shared enemy anim graph, built in code without an Animation Blueprint:

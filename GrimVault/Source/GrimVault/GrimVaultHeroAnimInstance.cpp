@@ -316,6 +316,66 @@ void FGrimVaultPelvisLockNode::Evaluate_AnyThread(FPoseContext& Output)
 	}
 }
 
+void FGrimVaultDeathNode::Initialize_AnyThread(const FAnimationInitializeContext& Context)
+{
+	FAnimNode_Base::Initialize_AnyThread(Context);
+	Source.Initialize(Context);
+}
+
+void FGrimVaultDeathNode::CacheBones_AnyThread(const FAnimationCacheBonesContext& Context)
+{
+	Source.CacheBones(Context);
+}
+
+void FGrimVaultDeathNode::Update_AnyThread(const FAnimationUpdateContext& Context)
+{
+	const float Delta = Context.GetDeltaTime();
+	if (!bDead)
+	{
+		DeadTime = 0.0;
+		DeathAlpha = 0.0f;
+		Source.Update(Context);
+		return;
+	}
+
+	DeathAlpha = FMath::Min(1.0f, DeathAlpha + Delta / FMath::Max(BlendTime, 0.01f));
+	if (DeadAnim)
+	{
+		const double MaxDeadTime = FMath::Max(0.0, static_cast<double>(DeadAnim->GetPlayLength()) - 0.001);
+		DeadTime = FMath::Min(DeadTime + static_cast<double>(Delta), MaxDeadTime);
+	}
+	else
+	{
+		DeadTime = 0.0;
+	}
+	if (DeathAlpha < 1.0f)
+	{
+		Source.Update(Context);
+	}
+}
+
+void FGrimVaultDeathNode::Evaluate_AnyThread(FPoseContext& Output)
+{
+	if (!bDead || !DeadAnim)
+	{
+		Source.Evaluate(Output);
+		return;
+	}
+	if (DeathAlpha >= 1.0f)
+	{
+		FAnimationPoseData PoseData(Output);
+		DeadAnim->GetAnimationPose(PoseData, FAnimExtractContext(DeadTime, false, {}, false));
+		return;
+	}
+
+	Source.Evaluate(Output);
+	FAnimationPoseData OutputData(Output);
+	FPoseContext DeadPose(Output);
+	FAnimationPoseData DeadData(DeadPose);
+	DeadAnim->GetAnimationPose(DeadData, FAnimExtractContext(DeadTime, false, {}, false));
+	FAnimationRuntime::BlendTwoPosesTogetherInPlace(OutputData, DeadData, 1.0f - DeathAlpha);
+}
+
 FGrimVaultHeroAnimProxy::FGrimVaultHeroAnimProxy(UAnimInstance* InAnimInstance)
 	: FAnimInstanceProxy(InAnimInstance)
 {
@@ -323,6 +383,7 @@ FGrimVaultHeroAnimProxy::FGrimVaultHeroAnimProxy(UAnimInstance* InAnimInstance)
 	Slot.SlotName = FAnimSlotGroup::DefaultSlotName;
 	Slot.Source.SetLinkNode(&Locomotion);
 	PelvisLock.Source.SetLinkNode(&Slot);
+	DeathNode.Source.SetLinkNode(&PelvisLock);
 }
 
 void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float DeltaSeconds)
@@ -349,7 +410,9 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 	const APawn* Pawn = InAnimInstance->TryGetPawnOwner();
 	const AGrimVaultCharacter* HeroChar = Cast<AGrimVaultCharacter>(Pawn);
 	PelvisLock.bSnapLock = HeroChar && HeroChar->IsDodging();
-	PelvisLock.bAllowSway = HeroChar && HeroChar->IsAttacking() && !HeroChar->IsDodging();
+	PelvisLock.bAllowSway = (HeroChar && HeroChar->IsAttacking() && !HeroChar->IsDodging()) || Hero->bDead;
+	DeathNode.DeadAnim = Hero->Dead;
+	DeathNode.bDead = Hero->bDead;
 	Locomotion.bDirectional = HeroChar && HeroChar->IsGamepadAiming();
 	const USkeletalMeshComponent* Body = InAnimInstance->GetSkelMeshComponent();
 	const float MeshScale = Body ? FMath::Max(Body->GetComponentScale().Z, UE_KINDA_SMALL_NUMBER) : 1.0f;
@@ -376,6 +439,7 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 
 void FGrimVaultHeroAnimProxy::GetCustomNodes(TArray<FAnimNode_Base*>& OutNodes)
 {
+	OutNodes.Add(&DeathNode);
 	OutNodes.Add(&PelvisLock);
 	OutNodes.Add(&Slot);
 	OutNodes.Add(&Locomotion);
@@ -397,6 +461,8 @@ UGrimVaultHeroAnimInstance::UGrimVaultHeroAnimInstance()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> StrafeBackwardAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Strafe_Backward.A_Warlord_Strafe_Backward"));
 	StrafeForward = StrafeForwardAnim.Object;
 	StrafeBackward = StrafeBackwardAnim.Object;
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> DeadAnimObj(TEXT("/Game/Characters/Warlord/A_Warlord_Dying_Backwards.A_Warlord_Dying_Backwards"));
+	Dead = DeadAnimObj.Object;
 }
 
 FAnimInstanceProxy* UGrimVaultHeroAnimInstance::CreateAnimInstanceProxy()

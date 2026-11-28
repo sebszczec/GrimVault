@@ -95,10 +95,30 @@ void AGrimVaultEnemy::StartAttack(AActor* Target)
 	ActiveAttackMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
 		AttackAnim, FAnimSlotGroup::DefaultSlotName, 0.15f, 0.2f, AttackPlayRate);
 	bAttacking = ActiveAttackMontage != nullptr;
-	if (!bAttacking && AIComponent)
+	if (bAttacking)
+	{
+		ActiveAttackTarget = Target;
+		OnAttackStarted(Target);
+	}
+	else if (AIComponent)
 	{
 		AIComponent->NotifyAttackFinished();
 	}
+}
+
+float AGrimVaultEnemy::GetActiveAttackProgress() const
+{
+	if (!bAttacking || !ActiveAttackMontage)
+	{
+		return -1.0f;
+	}
+	const UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	const float Length = ActiveAttackMontage->GetPlayLength();
+	if (!AnimInstance || Length <= 0.0f)
+	{
+		return -1.0f;
+	}
+	return FMath::Clamp(AnimInstance->Montage_GetPosition(ActiveAttackMontage) / Length, 0.0f, 1.0f);
 }
 
 void AGrimVaultEnemy::OnAttackMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted)
@@ -107,6 +127,8 @@ void AGrimVaultEnemy::OnAttackMontageBlendingOut(UAnimMontage* Montage, bool bIn
 	{
 		bAttacking = false;
 		ActiveAttackMontage = nullptr;
+		ActiveAttackTarget.Reset();
+		OnAttackEnded(bInterrupted);
 		if (!bDead && AIComponent)
 		{
 			AIComponent->NotifyAttackFinished();
@@ -143,8 +165,10 @@ void AGrimVaultEnemy::Die()
 		return;
 	}
 
+	const bool bWasAttacking = bAttacking || ActiveAttackMontage != nullptr;
 	bDead = true;
 	bAttacking = false;
+	ActiveAttackTarget.Reset();
 	UE_LOG(LogTemp, Log, TEXT("%s died (Life reached 0)"), *DisplayName.ToString());
 
 	if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
@@ -158,6 +182,11 @@ void AGrimVaultEnemy::Die()
 		{
 			EnemyAnim->SetDead(true);
 		}
+	}
+
+	if (bWasAttacking)
+	{
+		OnAttackEnded(true);
 	}
 
 	// Disable movement before clearing capsule collision so the corpse stays on the floor.

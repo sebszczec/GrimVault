@@ -168,6 +168,48 @@ void AGrimVaultHUD::DrawHUD()
 	DrawFps(Scale);
 	DrawMinimap(Scale);
 	DrawActionBar(Scale);
+	DrawDeathOverlay(Scale);
+}
+
+void AGrimVaultHUD::DrawDeathOverlay(float Scale)
+{
+	const AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetOwningPawn());
+	if (!Hero || Hero->IsAlive())
+	{
+		return;
+	}
+
+	const float W = Canvas->ClipX;
+	const float H = Canvas->ClipY;
+	DrawRect(FLinearColor(0.02f, 0.01f, 0.02f, 0.52f), 0.0f, 0.0f, W, H);
+
+	if (UFont* TitleFont = GEngine ? GEngine->GetLargeFont() : nullptr)
+	{
+		const FString Title = TEXT("YOU DIED");
+		const float TitleScale = FMath::Max(1.8f, Scale * 2.6f);
+		float TW = 0.0f;
+		float TH = 0.0f;
+		Canvas->TextSize(TitleFont, Title, TW, TH, TitleScale, TitleScale);
+		FCanvasTextItem TitleItem(FVector2D((W - TW) * 0.5f, H * 0.38f - TH * 0.5f),
+			FText::FromString(Title), TitleFont, FLinearColor(0.82f, 0.14f, 0.06f, 1.0f));
+		TitleItem.Scale = FVector2D(TitleScale);
+		TitleItem.EnableShadow(FLinearColor::Black);
+		Canvas->DrawItem(TitleItem);
+	}
+
+	if (UFont* SubFont = GEngine ? GEngine->GetMediumFont() : nullptr)
+	{
+		const FString Hint = TEXT("Press R to restart");
+		const float HintScale = FMath::Max(1.0f, Scale * 1.25f);
+		float HW = 0.0f;
+		float HH = 0.0f;
+		Canvas->TextSize(SubFont, Hint, HW, HH, HintScale, HintScale);
+		FCanvasTextItem HintItem(FVector2D((W - HW) * 0.5f, H * 0.45f),
+			FText::FromString(Hint), SubFont, Bone);
+		HintItem.Scale = FVector2D(HintScale);
+		HintItem.EnableShadow(FLinearColor::Black);
+		Canvas->DrawItem(HintItem);
+	}
 }
 
 void AGrimVaultHUD::DrawEnemyHealthBars(float Scale)

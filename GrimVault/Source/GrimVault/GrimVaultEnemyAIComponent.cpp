@@ -326,7 +326,11 @@ void UGrimVaultEnemyAIComponent::TickAttacking(float DeltaTime)
 	AGrimVaultEnemy* Owner = CastChecked<AGrimVaultEnemy>(GetOwner());
 	if (const AGrimVaultCharacter* Target = CurrentTarget.Get())
 	{
-		FaceLocation(Target->GetActorLocation(), DeltaTime);
+		const float TurnRate = Owner->GetAttackTurnRate();
+		if (TurnRate > 0.0f)
+		{
+			FaceLocation(Target->GetActorLocation(), DeltaTime, TurnRate);
+		}
 	}
 
 	if (!Owner->IsAttacking())

@@ -19,6 +19,7 @@
 #include "GrimVaultEnemy.h"
 #include "GrimVaultFireGolem.h"
 #include "GrimVaultHUD.h"
+#include "GrimVaultLavaPool.h"
 #include "GrimVaultPlayerController.h"
 #include "GrimVaultStairs.h"
 #include "HAL/FileManager.h"
@@ -141,6 +142,10 @@ void AGrimVaultGameModeBase::RebuildDungeon(APawn* Player)
 	}
 	if (Player)
 	{
+		if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(Player))
+		{
+			Hero->Revive();
+		}
 		Player->TeleportTo(Location, Player->GetActorRotation());
 	}
 	SpawnEnemies();
@@ -195,6 +200,19 @@ void AGrimVaultGameModeBase::ClearEnemies()
 			if (IsValid(Enemy))
 			{
 				Enemy->Destroy();
+			}
+		}
+
+		TArray<AGrimVaultLavaPool*> Pools;
+		for (TActorIterator<AGrimVaultLavaPool> It(World); It; ++It)
+		{
+			Pools.Add(*It);
+		}
+		for (AGrimVaultLavaPool* Pool : Pools)
+		{
+			if (IsValid(Pool))
+			{
+				Pool->Destroy();
 			}
 		}
 	}
