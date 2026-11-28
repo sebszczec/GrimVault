@@ -23,12 +23,16 @@ struct FGrimVaultLocomotionNode : public FAnimNode_Base
 	const UAnimSequence* Run = nullptr;
 	const UAnimSequence* StrafeLeft = nullptr;
 	const UAnimSequence* StrafeRight = nullptr;
+	const UAnimSequence* StrafeForward = nullptr;
+	const UAnimSequence* StrafeBackward = nullptr;
 	/** Ground speeds (uu/s) at which the walk and run clips play at rate 1. */
 	float WalkSpeed = 135.0f;
 	float RunSpeed = 405.0f;
 	/** Ground speeds (uu/s) at which the left and right strafe clips play at rate 1. */
 	float StrafeLeftSpeed = 120.0f;
 	float StrafeRightSpeed = 100.0f;
+	float StrafeForwardSpeed = 110.0f;
+	float StrafeBackwardSpeed = 110.0f;
 	/** Soft-compressed maximum play rates so high equipment speed bonuses keep scaling smoothly. */
 	float MaxLocomotionPlayRate = 2.5f;
 	float MaxStrafePlayRate = 2.65f;
@@ -38,6 +42,10 @@ struct FGrimVaultLocomotionNode : public FAnimNode_Base
 	bool bBackward = false;
 	/** Share of the motion that is sideways relative to the facing: -1 = straight left, 1 = straight right. */
 	float Side = 0.0f;
+	/** Share of the motion along the facing: 1 = straight ahead, -1 = straight back. */
+	float Forward = 0.0f;
+	/** The hero aims freely (gamepad right stick): all four strafe clips are blended by direction instead of walk/run. */
+	bool bDirectional = false;
 
 	virtual void Update_AnyThread(const FAnimationUpdateContext& Context) override;
 	virtual void Evaluate_AnyThread(FPoseContext& Output) override;
@@ -56,6 +64,14 @@ private:
 	/** Independent weights allow smooth crossfades on Left <-> Right reversals without popping. */
 	float StrafeLeftWeight = 0.0f;
 	float StrafeRightWeight = 0.0f;
+	/** Directional mode: phases of the forward/backward clips (left and right share the phases above), weights of all four, and the blend from walk/run. */
+	double StrafeForwardPhase = 0.0;
+	double StrafeBackwardPhase = 0.0;
+	float DirLeftWeight = 0.0f;
+	float DirRightWeight = 0.0f;
+	float DirForwardWeight = 0.0f;
+	float DirBackwardWeight = 0.0f;
+	float DirectionalAlpha = 0.0f;
 };
 
 /** Post-processes the final pose in component space to keep pelvis XY centered for idle/locomotion/dodge while allowing natural sway during attacks. */
@@ -118,6 +134,19 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Locomotion")
 	TObjectPtr<UAnimSequence> StrafeRight;
+
+	/** Walking ahead / back while aiming freely (gamepad right stick); same "Cautious Crouch Walk" family as the side clips. */
+	UPROPERTY(EditAnywhere, Category = "Locomotion")
+	TObjectPtr<UAnimSequence> StrafeForward;
+
+	UPROPERTY(EditAnywhere, Category = "Locomotion")
+	TObjectPtr<UAnimSequence> StrafeBackward;
+
+	UPROPERTY(EditAnywhere, Category = "Locomotion", meta = (ClampMin = "1.0"))
+	float StrafeForwardSpeed = 110.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Locomotion", meta = (ClampMin = "1.0"))
+	float StrafeBackwardSpeed = 110.0f;
 
 	/** Ground speeds (uu/s) the left and right strafe clips were made for; they play faster or slower to match. */
 	UPROPERTY(EditAnywhere, Category = "Locomotion", meta = (ClampMin = "1.0"))

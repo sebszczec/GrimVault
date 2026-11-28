@@ -64,12 +64,52 @@ void FGrimVaultLocomotionNode::Update_AnyThread(const FAnimationUpdateContext& C
 		StrafeRightWeight = 0.0f;
 	}
 
-	if (StrafeLeft && StrafeLeftWeight > 0.0f)
+	// Directional mode: weights follow the movement direction relative to the facing (forward/back/left/right).
+	const bool bDirMode = bDirectional && Speed >= 5.0f && StrafeForward && StrafeBackward && StrafeLeft && StrafeRight;
+	float TargetDir[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+	if (bDirMode)
+	{
+		TargetDir[0] = FMath::Max(0.0f, Forward);
+		TargetDir[1] = FMath::Max(0.0f, -Forward);
+		TargetDir[2] = FMath::Max(0.0f, -Side);
+		TargetDir[3] = FMath::Max(0.0f, Side);
+		const float Sum = TargetDir[0] + TargetDir[1] + TargetDir[2] + TargetDir[3];
+		for (float& Weight : TargetDir)
+		{
+			Weight = Sum > UE_KINDA_SMALL_NUMBER ? Weight / Sum : 0.0f;
+		}
+	}
+	float* DirWeights[4] = {&DirForwardWeight, &DirBackwardWeight, &DirLeftWeight, &DirRightWeight};
+	for (int32 Index = 0; Index < 4; ++Index)
+	{
+		*DirWeights[Index] = FMath::FInterpTo(*DirWeights[Index], TargetDir[Index], AbsDt, 12.0f);
+		if (*DirWeights[Index] < 0.001f)
+		{
+			*DirWeights[Index] = 0.0f;
+		}
+	}
+	DirectionalAlpha = FMath::FInterpTo(DirectionalAlpha, bDirMode ? 1.0f : 0.0f, AbsDt, 10.0f);
+	if (DirectionalAlpha < 0.001f)
+	{
+		DirectionalAlpha = 0.0f;
+	}
+	if (StrafeForward && DirForwardWeight > 0.0f)
+	{
+		const float Rate = ComputePlayRate(Speed / StrafeForwardSpeed, 0.6f, 1.85f, MaxStrafePlayRate);
+		StrafeForwardPhase = FMath::Frac(StrafeForwardPhase + AbsDt * Rate / StrafeForward->GetPlayLength());
+	}
+	if (StrafeBackward && DirBackwardWeight > 0.0f)
+	{
+		const float Rate = ComputePlayRate(Speed / StrafeBackwardSpeed, 0.6f, 1.85f, MaxStrafePlayRate);
+		StrafeBackwardPhase = FMath::Frac(StrafeBackwardPhase + AbsDt * Rate / StrafeBackward->GetPlayLength());
+	}
+
+	if (StrafeLeft && (StrafeLeftWeight > 0.0f || DirLeftWeight > 0.0f))
 	{
 		const float LeftRate = ComputePlayRate(Speed / StrafeLeftSpeed, 0.6f, 1.85f, MaxStrafePlayRate);
 		StrafeLeftPhase = FMath::Frac(StrafeLeftPhase + AbsDt * LeftRate / StrafeLeft->GetPlayLength());
 	}
-	if (StrafeRight && StrafeRightWeight > 0.0f)
+	if (StrafeRight && (StrafeRightWeight > 0.0f || DirRightWeight > 0.0f))
 	{
 		const float RightRate = ComputePlayRate(Speed / StrafeRightSpeed, 0.6f, 1.85f, MaxStrafePlayRate);
 		StrafeRightPhase = FMath::Frac(StrafeRightPhase + AbsDt * RightRate / StrafeRight->GetPlayLength());
@@ -154,6 +194,40 @@ void FGrimVaultLocomotionNode::Evaluate_AnyThread(FPoseContext& Output)
 			SamplePose(StrafeLeft, StrafeLeftPhase * StrafeLeft->GetPlayLength(), StrafePose);
 		}
 		FAnimationRuntime::BlendTwoPosesTogetherInPlace(OutputData, FAnimationPoseData(StrafePose), 1.0f - CombinedStrafe);
+	}
+	if (DirectionalAlpha > 0.0f)
+	{
+		// Blend the four strafe clips by direction; each added clip carries its share of the weight so far.
+		const UAnimSequence* Clips[4] = {StrafeForward, StrafeBackward, StrafeLeft, StrafeRight};
+		const double Phases[4] = {StrafeForwardPhase, StrafeBackwardPhase, StrafeLeftPhase, StrafeRightPhase};
+		const float Weights[4] = {DirForwardWeight, DirBackwardWeight, DirLeftWeight, DirRightWeight};
+		FPoseContext DirPose(Output);
+		bool bHasPose = false;
+		float Accumulated = 0.0f;
+		for (int32 Index = 0; Index < 4; ++Index)
+		{
+			if (!Clips[Index] || Weights[Index] <= 0.0f)
+			{
+				continue;
+			}
+			if (!bHasPose)
+			{
+				SamplePose(Clips[Index], Phases[Index] * Clips[Index]->GetPlayLength(), DirPose);
+				bHasPose = true;
+			}
+			else
+			{
+				FPoseContext ClipPose(Output);
+				SamplePose(Clips[Index], Phases[Index] * Clips[Index]->GetPlayLength(), ClipPose);
+				FAnimationPoseData DirData(DirPose);
+				FAnimationRuntime::BlendTwoPosesTogetherInPlace(DirData, FAnimationPoseData(ClipPose), Accumulated / (Accumulated + Weights[Index]));
+			}
+			Accumulated += Weights[Index];
+		}
+		if (bHasPose)
+		{
+			FAnimationRuntime::BlendTwoPosesTogetherInPlace(OutputData, FAnimationPoseData(DirPose), 1.0f - DirectionalAlpha);
+		}
 	}
 	if (MoveWeight < 1.0f)
 	{
@@ -263,6 +337,10 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 	Locomotion.StrafeRight = Hero->StrafeRight;
 	Locomotion.StrafeLeftSpeed = FMath::Max(Hero->StrafeLeftSpeed, 1.0f);
 	Locomotion.StrafeRightSpeed = FMath::Max(Hero->StrafeRightSpeed, 1.0f);
+	Locomotion.StrafeForward = Hero->StrafeForward;
+	Locomotion.StrafeBackward = Hero->StrafeBackward;
+	Locomotion.StrafeForwardSpeed = FMath::Max(Hero->StrafeForwardSpeed, 1.0f);
+	Locomotion.StrafeBackwardSpeed = FMath::Max(Hero->StrafeBackwardSpeed, 1.0f);
 	Locomotion.WalkSpeed = Hero->WalkSpeed;
 	Locomotion.RunSpeed = FMath::Max(Hero->RunSpeed, Hero->WalkSpeed + 1.0f);
 	Locomotion.MaxLocomotionPlayRate = Hero->MaxLocomotionPlayRate;
@@ -272,6 +350,7 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 	const AGrimVaultCharacter* HeroChar = Cast<AGrimVaultCharacter>(Pawn);
 	PelvisLock.bSnapLock = HeroChar && HeroChar->IsDodging();
 	PelvisLock.bAllowSway = HeroChar && HeroChar->IsAttacking() && !HeroChar->IsDodging();
+	Locomotion.bDirectional = HeroChar && HeroChar->IsGamepadAiming();
 	const USkeletalMeshComponent* Body = InAnimInstance->GetSkelMeshComponent();
 	const float MeshScale = Body ? FMath::Max(Body->GetComponentScale().Z, UE_KINDA_SMALL_NUMBER) : 1.0f;
 	Locomotion.Speed = Pawn ? Pawn->GetVelocity().Size2D() / MeshScale : 0.0f;
@@ -282,6 +361,7 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 		const FVector Forward2D = Pawn ? Pawn->GetActorForwardVector().GetSafeNormal2D() : FVector::ZeroVector;
 		const FVector Right2D = Pawn ? Pawn->GetActorRightVector().GetSafeNormal2D() : FVector::ZeroVector;
 		Locomotion.Side = static_cast<float>(FVector::DotProduct(Velocity2D, Right2D));
+		Locomotion.Forward = static_cast<float>(FVector::DotProduct(Velocity2D, Forward2D));
 		const double Dot = FVector::DotProduct(Velocity2D, Forward2D);
 		if (Dot < -0.15)
 		{
@@ -313,6 +393,10 @@ UGrimVaultHeroAnimInstance::UGrimVaultHeroAnimInstance()
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> StrafeRightAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Strafe_Right.A_Warlord_Strafe_Right"));
 	StrafeLeft = StrafeLeftAnim.Object;
 	StrafeRight = StrafeRightAnim.Object;
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> StrafeForwardAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Strafe_Forward.A_Warlord_Strafe_Forward"));
+	static ConstructorHelpers::FObjectFinder<UAnimSequence> StrafeBackwardAnim(TEXT("/Game/Characters/Warlord/A_Warlord_Strafe_Backward.A_Warlord_Strafe_Backward"));
+	StrafeForward = StrafeForwardAnim.Object;
+	StrafeBackward = StrafeBackwardAnim.Object;
 }
 
 FAnimInstanceProxy* UGrimVaultHeroAnimInstance::CreateAnimInstanceProxy()

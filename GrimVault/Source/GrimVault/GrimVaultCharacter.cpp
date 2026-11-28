@@ -774,6 +774,13 @@ FVector AGrimVaultCharacter::GetStickDirection(const FKey& XKey, const FKey& YKe
 	return (RotMatrix.GetUnitAxis(EAxis::X) * Y + RotMatrix.GetUnitAxis(EAxis::Y) * X).GetSafeNormal2D();
 }
 
+bool AGrimVaultCharacter::IsGamepadAiming() const
+{
+	const AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController());
+	return PlayerController && PlayerController->IsUsingGamepad()
+		&& !GetStickDirection(EKeys::Gamepad_RightX, EKeys::Gamepad_RightY).IsNearlyZero();
+}
+
 bool AGrimVaultCharacter::GetAimPoint(FVector& OutPoint) const
 {
 	const AGrimVaultPlayerController* PlayerController = Cast<AGrimVaultPlayerController>(GetController());

@@ -72,6 +72,9 @@ public:
 	 */
 	bool GetAimPoint(FVector& OutPoint) const;
 
+	/** True while the gamepad is the active device and the right stick is held: the hero faces the stick, independent of where it walks. */
+	bool IsGamepadAiming() const;
+
 	/** A gamepad stick as a normalized 2D world direction in camera space (up = away from the camera), or zero inside the dead zone. */
 	FVector GetStickDirection(const FKey& XKey, const FKey& YKey) const;
 

@@ -50,6 +50,8 @@ Ostatnio użyte urządzenie decyduje o celowaniu: ruch/przycisk gamepada ukrywa 
 | Zoom kamery | **D-pad ↑↓** |
 | Widok mapy | **Select (Back)** |
 
+Animacja ruchu przy celowaniu prawą gałką (`AGrimVaultCharacter::IsGamepadAiming()`): gdy pad jest aktywny i prawa gałka jest wychylona, `FGrimVaultLocomotionNode` zamiast chodu/biegu miesza cztery klipy `A_Warlord_Strafe_Forward/Backward/Left/Right` (Meshy „Cautious Crouch Walk”) według kierunku ruchu względem patrzenia (wagi znormalizowane, płynne przejście `DirectionalAlpha`). Naturalne prędkości klipów: `StrafeForwardSpeed` / `StrafeBackwardSpeed` = `110 uu/s`. Przy myszce lub puszczonej prawej gałce zostaje zwykły chód/bieg (tył jako odtwarzanie wstecz).
+
 ---
 
 ## 3. Statystyki i walka (Damage)
