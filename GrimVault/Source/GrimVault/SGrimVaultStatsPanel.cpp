@@ -9,7 +9,7 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Text/STextBlock.h"
 
-namespace
+namespace GrimVaultStatsPanel
 {
 	const FLinearColor HeaderColor(0.95f, 0.78f, 0.35f);
 	const FLinearColor LabelColor(0.7f, 0.7f, 0.7f);
@@ -84,7 +84,7 @@ void SGrimVaultStatsPanel::AddHeader(const FString& Title)
 		SNew(STextBlock)
 		.Text(FText::FromString(Title))
 		.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
-		.ColorAndOpacity(FSlateColor(HeaderColor))
+		.ColorAndOpacity(FSlateColor(GrimVaultStatsPanel::HeaderColor))
 	];
 }
 
@@ -100,14 +100,14 @@ void SGrimVaultStatsPanel::AddRow(const FString& Label, TFunction<FString()> Val
 		[
 			SNew(STextBlock)
 			.Text(FText::FromString(Label))
-			.ColorAndOpacity(FSlateColor(LabelColor))
+			.ColorAndOpacity(FSlateColor(GrimVaultStatsPanel::LabelColor))
 		]
 		+ SHorizontalBox::Slot()
 		.FillWidth(0.5f)
 		[
 			SNew(STextBlock)
 			.Text_Lambda([Value]() { return FText::FromString(Value()); })
-			.ColorAndOpacity(FSlateColor(ValueColor))
+			.ColorAndOpacity(FSlateColor(GrimVaultStatsPanel::ValueColor))
 		]
 	];
 }

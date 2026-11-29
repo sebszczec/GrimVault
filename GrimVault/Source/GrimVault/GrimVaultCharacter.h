@@ -107,6 +107,9 @@ public:
 	/** True while performing a roll dodge montage. */
 	bool IsDodging() const { return bDodging; }
 
+	/** Animation sequence played by Roll Dodge (used by the anim graph to keep pelvis XY locked until blend-out finishes). */
+	const UAnimSequenceBase* GetDodgeAnim() const { return DodgeAnim.Get(); }
+
 	/** True inside the active invulnerability window of a roll dodge. */
 	bool IsDodgeInvulnerable() const;
 
@@ -312,7 +315,7 @@ private:
 	float DodgePlayRate = 1.85f;
 
 	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "50.0"))
-	float DodgeDistance = 260.0f;
+	float DodgeDistance = 312.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "0.0"))
 	float DodgeCooldown = 0.35f;

@@ -2,6 +2,7 @@
 
 #include "GrimVaultHeroAnimInstance.h"
 
+#include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimationPoseData.h"
 #include "Animation/Skeleton.h"
@@ -35,6 +36,24 @@ namespace
 		}
 		const float Excess = RawRate - SafeKnee;
 		return SafeKnee + Headroom * (Excess / (Excess + Headroom));
+	}
+
+	bool HasActiveDodgeMontage(const UAnimInstance* AnimInstance, const UAnimSequenceBase* DodgeAnim)
+	{
+		if (!AnimInstance || !DodgeAnim)
+		{
+			return false;
+		}
+		for (const FAnimMontageInstance* Instance : AnimInstance->MontageInstances)
+		{
+			if (Instance && Instance->IsValid()
+				&& (!Instance->IsStopped() || Instance->GetWeight() > 0.0f)
+				&& Instance->Montage->GetFirstAnimReference() == DodgeAnim)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 }
 
@@ -409,8 +428,12 @@ void FGrimVaultHeroAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float Del
 	// Speed in the clips' own units: a scaled-up body covers more ground per step.
 	const APawn* Pawn = InAnimInstance->TryGetPawnOwner();
 	const AGrimVaultCharacter* HeroChar = Cast<AGrimVaultCharacter>(Pawn);
-	PelvisLock.bSnapLock = HeroChar && HeroChar->IsDodging();
-	PelvisLock.bAllowSway = (HeroChar && HeroChar->IsAttacking() && !HeroChar->IsDodging()) || Hero->bDead;
+	// Keep pelvis XY snapped until any Roll Dodge montage finishes blending out, so attacking right after
+	// OnMontageBlendingOut clears bDodging cannot release LockAlpha while the roll's end-of-clip pelvis offset
+	// still has weight in DefaultSlot.
+	const bool bDodgePoseActive = HeroChar && (HeroChar->IsDodging() || HasActiveDodgeMontage(InAnimInstance, HeroChar->GetDodgeAnim()));
+	PelvisLock.bSnapLock = bDodgePoseActive;
+	PelvisLock.bAllowSway = !bDodgePoseActive && ((HeroChar && HeroChar->IsAttacking()) || Hero->bDead);
 	DeathNode.DeadAnim = Hero->Dead;
 	DeathNode.bDead = Hero->bDead;
 	Locomotion.bDirectional = HeroChar && HeroChar->IsGamepadAiming();

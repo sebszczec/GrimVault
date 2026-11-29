@@ -704,8 +704,18 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 
 void AGrimVaultCharacter::Attack(const FVector& Target)
 {
-	if (bDodging || !IsAlive())
+	if (!IsAlive())
 	{
+		return;
+	}
+	if (bDodging)
+	{
+		// Buffer the swing; FinishDodge fires it once the roll (and any chained roll) ends.
+		if (!bFlying)
+		{
+			bAttackQueued = true;
+			QueuedAttackTarget = Target;
+		}
 		return;
 	}
 	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
@@ -863,6 +873,15 @@ void AGrimVaultCharacter::FinishDodge(bool bApplyCooldown)
 		if (const UWorld* World = GetWorld())
 		{
 			NextDodgeAllowedTime = World->GetTimeSeconds() + GetDodgeCooldownDuration();
+		}
+	}
+
+	if (bAttackQueued)
+	{
+		bAttackQueued = false;
+		if (!bFlying && IsAlive())
+		{
+			Attack(QueuedAttackTarget);
 		}
 	}
 }
