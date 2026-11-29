@@ -187,6 +187,10 @@ private:
 	void CreateInput();
 	void PerformAttackHit();
 	void StartDodge(const FVector& Target, bool bFromBuffer);
+	/** Grants a timed damage / attack-speed bonus; a stronger active bonus is never replaced by a weaker one. */
+	void GrantEmpower(float Duration, float DamageMult, float AttackSpeedMult);
+	float GetEmpowerDamageMult() const;
+	float GetEmpowerAttackSpeedMult() const;
 	void FinishDodge(bool bApplyCooldown);
 
 	UFUNCTION()
@@ -342,6 +346,23 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Dodge", meta = (ClampMin = "0.0"))
 	float DodgeCooldownBufferWindow = 0.25f;
 
+	/** Seconds after a finished roll during which the next swings deal RollEmpowerDamageMult damage. */
+	UPROPERTY(EditAnywhere, Category = "Dodge|Reward", meta = (ClampMin = "0.0"))
+	float RollEmpowerWindow = 0.6f;
+
+	UPROPERTY(EditAnywhere, Category = "Dodge|Reward", meta = (ClampMin = "1.0"))
+	float RollEmpowerDamageMult = 1.25f;
+
+	/** Seconds the perfect-dodge bonus lasts (an enemy hit that landed while rolling through i-frames). */
+	UPROPERTY(EditAnywhere, Category = "Dodge|Reward", meta = (ClampMin = "0.0"))
+	float PerfectDodgeEmpowerWindow = 2.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Dodge|Reward", meta = (ClampMin = "1.0"))
+	float PerfectDodgeDamageMult = 1.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Dodge|Reward", meta = (ClampMin = "1.0"))
+	float PerfectDodgeAttackSpeedMult = 1.3f;
+
 	UPROPERTY(Transient)
 	TObjectPtr<UGrimVaultWeaponData> CurrentWeapon;
 
@@ -378,6 +399,10 @@ private:
 	FVector DodgeDirection = FVector::ForwardVector;
 	FVector QueuedDodgeTarget = FVector::ZeroVector;
 	double NextDodgeAllowedTime = 0.0;
+	bool bPerfectDodgeRewarded = false;
+	double EmpowerUntilTime = 0.0;
+	float EmpowerDamageMult = 1.0f;
+	float EmpowerAttackSpeedMult = 1.0f;
 	float SavedMaxAcceleration = 4200.0f;
 	/** 0..1, eases the weapon light in and out around a swing. */
 	float WeaponLightFade = 0.0f;

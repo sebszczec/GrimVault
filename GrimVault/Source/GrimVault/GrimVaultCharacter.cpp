@@ -275,8 +275,22 @@ void AGrimVaultCharacter::HandleLevelUp(int32 NewLevel)
 
 bool AGrimVaultCharacter::ApplyDamage(float Amount, AActor* InstigatorActor, EGrimVaultDamageType DamageType)
 {
-	if (!IsAlive() || bFlying || Amount <= 0.0f || IsDodgeInvulnerable())
+	if (!IsAlive() || bFlying || Amount <= 0.0f)
 	{
+		return false;
+	}
+	if (IsDodgeInvulnerable())
+	{
+		// A real enemy hit that would have landed during the roll: reward the player once per roll.
+		if (!bPerfectDodgeRewarded && Cast<AGrimVaultEnemy>(InstigatorActor))
+		{
+			bPerfectDodgeRewarded = true;
+			NextDodgeAllowedTime = 0.0;
+			DodgeChainCount = 0;
+			GrantEmpower(PerfectDodgeEmpowerWindow, PerfectDodgeDamageMult, PerfectDodgeAttackSpeedMult);
+			UE_LOG(LogTemp, Log, TEXT("Perfect dodge! Dodged %s, cooldown reset, empowered for %.1fs"),
+				*InstigatorActor->GetName(), PerfectDodgeEmpowerWindow);
+		}
 		return false;
 	}
 
@@ -387,7 +401,36 @@ float AGrimVaultCharacter::GetDamage() const
 float AGrimVaultCharacter::RollHitDamage(bool& bOutCrit) const
 {
 	bOutCrit = Stats->RollCrit();
-	return GetDamage() * (bOutCrit ? Stats->GetCritMultiplier() : 1.0f);
+	return GetDamage() * (bOutCrit ? Stats->GetCritMultiplier() : 1.0f) * GetEmpowerDamageMult();
+}
+
+void AGrimVaultCharacter::GrantEmpower(float Duration, float DamageMult, float AttackSpeedMult)
+{
+	const UWorld* World = GetWorld();
+	if (!World || Duration <= 0.0f)
+	{
+		return;
+	}
+	const double Now = World->GetTimeSeconds();
+	if (Now < EmpowerUntilTime && (DamageMult < EmpowerDamageMult || AttackSpeedMult < EmpowerAttackSpeedMult))
+	{
+		return;
+	}
+	EmpowerUntilTime = Now + Duration;
+	EmpowerDamageMult = DamageMult;
+	EmpowerAttackSpeedMult = AttackSpeedMult;
+}
+
+float AGrimVaultCharacter::GetEmpowerDamageMult() const
+{
+	const UWorld* World = GetWorld();
+	return (World && World->GetTimeSeconds() < EmpowerUntilTime) ? EmpowerDamageMult : 1.0f;
+}
+
+float AGrimVaultCharacter::GetEmpowerAttackSpeedMult() const
+{
+	const UWorld* World = GetWorld();
+	return (World && World->GetTimeSeconds() < EmpowerUntilTime) ? EmpowerAttackSpeedMult : 1.0f;
 }
 
 void AGrimVaultCharacter::SetBaseDamage(float NewBaseDamage)
@@ -748,7 +791,7 @@ void AGrimVaultCharacter::Attack(const FVector& Target)
 	}
 
 	AttackMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
-		Anim, FAnimSlotGroup::DefaultSlotName, 0.1f, 0.2f, CurrentWeapon->AttackPlayRate * Stats->GetAttackSpeed());
+		Anim, FAnimSlotGroup::DefaultSlotName, 0.1f, 0.2f, CurrentWeapon->AttackPlayRate * Stats->GetAttackSpeed() * GetEmpowerAttackSpeedMult());
 	bAttacking = AttackMontage != nullptr;
 	bAttackHitApplied = false;
 	if (bAttacking)
@@ -805,6 +848,7 @@ void AGrimVaultCharacter::StartDodge(const FVector& Target, bool bFromBuffer)
 		return;
 	}
 	bDodgeQueued = false;
+	bPerfectDodgeRewarded = false;
 
 	if (bAttacking)
 	{
@@ -872,8 +916,10 @@ void AGrimVaultCharacter::FinishDodge(bool bApplyCooldown)
 	{
 		if (const UWorld* World = GetWorld())
 		{
-			NextDodgeAllowedTime = World->GetTimeSeconds() + GetDodgeCooldownDuration();
+			// A perfect dodge resets the cooldown, so the next roll stays instantly available.
+			NextDodgeAllowedTime = bPerfectDodgeRewarded ? 0.0 : World->GetTimeSeconds() + GetDodgeCooldownDuration();
 		}
+		GrantEmpower(RollEmpowerWindow, RollEmpowerDamageMult, 1.0f);
 	}
 
 	if (bAttackQueued)
