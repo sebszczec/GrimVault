@@ -73,9 +73,10 @@ AGrimVaultLavaPool::AGrimVaultLavaPool()
 	LightNoisePhase = FMath::FRandRange(0.0f, 100.0f);
 }
 
-void AGrimVaultLavaPool::Configure(AActor* InInstigator, float InRadius, float InLightIntensity, float InGrowDuration)
+void AGrimVaultLavaPool::Configure(AActor* InInstigator, float InRadius, float InLightIntensity, float InGrowDuration, float InDamageScale)
 {
 	InstigatorActor = InInstigator;
+	DamageScale = FMath::Max(0.0f, InDamageScale);
 	PoolRadius = FMath::Max(30.0f, InRadius);
 	LightIntensity = FMath::Max(0.0f, InLightIntensity);
 	GrowDuration = FMath::Max(0.05f, InGrowDuration);
@@ -205,7 +206,7 @@ void AGrimVaultLavaPool::ApplyPoolDamage()
 		return;
 	}
 
-	if (Hero->ApplyDamage(DamagePerTick, InstigatorActor.Get() ? InstigatorActor.Get() : this, EGrimVaultDamageType::Fire))
+	if (Hero->ApplyDamage(DamagePerTick * DamageScale, InstigatorActor.Get() ? InstigatorActor.Get() : this, EGrimVaultDamageType::Fire))
 	{
 		GLastLavaPoolDamageWorld = World;
 		GLastLavaPoolDamageTime = Now;

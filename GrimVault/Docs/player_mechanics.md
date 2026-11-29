@@ -212,3 +212,7 @@ Ważne zależności: atrybut ze sprzętu (np. `+3 STR` z rękawic) zwiększa te�
 - `HeroSetMana <Value>` — ustawia `Mana` bohatera (test kuli many w HUD).
 - `HeroSetDamage <Value>` — ustawia bazowe `BaseDamage` bohatera (np. `HeroSetDamage 90` pozwala zabić golema jednym ciosem).
 - `HeroSetMoveSpeedBonus <Percent>` — ustawia tymczasowy bonus prędkości ruchu (np. `HeroSetMoveSpeedBonus 0.4` daje +40%, `0` usuwa bonus).
+
+## Kule zdrowia i many
+
+`AGrimVaultOrb`: czerwona kula leczy Życie, niebieska przywraca Manę (`OrbAmount` = 30). Podnoszona przez wejście; przy pełnym zasobie zostaje. Przy budowie poziomu `SpawnOrbs()` rozkłada `InitialOrbCount` (6) kul na losowych polach (min. 4 pola od startu), a zabity wróg zostawia kulę z szansą `OrbDropChance` (25%, 60% czerwona). Parametry w `AGrimVaultGameModeBase`.

@@ -29,7 +29,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	/** Sets the instigator enemy, radius (uu), light intensity (cd), and grow-in time (s). */
-	void Configure(AActor* InInstigator, float InRadius = 115.0f, float InLightIntensity = 16.0f, float InGrowDuration = 0.25f);
+	void Configure(AActor* InInstigator, float InRadius = 115.0f, float InLightIntensity = 16.0f, float InGrowDuration = 0.25f, float InDamageScale = 1.0f);
 
 protected:
 	virtual void BeginPlay() override;
@@ -67,6 +67,9 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "LavaPool", meta = (ClampMin = "0.0"))
 	float DamagePerTick = 4.0f;
+
+	/** Multiplier on DamagePerTick, set by the enemy that spilled the pool. */
+	float DamageScale = 1.0f;
 
 	UPROPERTY(EditAnywhere, Category = "LavaPool", meta = (ClampMin = "0.05"))
 	float DamageInterval = 0.35f;

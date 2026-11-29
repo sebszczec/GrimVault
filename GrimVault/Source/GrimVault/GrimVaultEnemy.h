@@ -36,6 +36,10 @@ public:
 	/** Plays DeathAnim, disables movement & capsule collision, and stops AI. */
 	virtual void Die();
 
+	/** Scales max health (and refills it) and the damage this enemy deals; used to tune an enemy to a level's difficulty. */
+	void ApplyDifficulty(float HealthScale, float InDamageScale);
+	float GetDamageScale() const { return DamageScale; }
+
 	bool IsDead() const { return bDead; }
 	bool IsAttacking() const { return bAttacking; }
 	/** Angular turn rate (deg/s) while in Attacking state; <= 0 locks rotation. */
@@ -123,6 +127,7 @@ private:
 
 	TWeakObjectPtr<AActor> ActiveAttackTarget;
 
+	float DamageScale = 1.0f;
 	bool bDead = false;
 	bool bAttacking = false;
 	double LastDamagedTime = -1000.0;

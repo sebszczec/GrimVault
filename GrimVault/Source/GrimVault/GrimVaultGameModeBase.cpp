@@ -20,6 +20,7 @@
 #include "GrimVaultFireGolem.h"
 #include "GrimVaultHUD.h"
 #include "GrimVaultLavaPool.h"
+#include "GrimVaultOrb.h"
 #include "GrimVaultPlayerController.h"
 #include "GrimVaultStairs.h"
 #include "HAL/FileManager.h"
@@ -119,6 +120,7 @@ void AGrimVaultGameModeBase::InitGame(const FString& MapName, const FString& Opt
 	Start = GetWorld()->SpawnActor<APlayerStart>(GetStartLocation(), FRotator::ZeroRotator, Params);
 	PlaceStartDecal(Start->GetActorLocation());
 	SpawnEnemies();
+	SpawnOrbs();
 }
 
 AActor* AGrimVaultGameModeBase::ChoosePlayerStart_Implementation(AController* Player)
@@ -133,6 +135,7 @@ void AGrimVaultGameModeBase::RebuildDungeon(APawn* Player)
 		return;
 	}
 	ClearEnemies();
+	ClearOrbs();
 	Dungeon->Rebuild();
 	const FVector Location = GetStartLocation();
 	PlaceStartDecal(Location);
@@ -149,6 +152,7 @@ void AGrimVaultGameModeBase::RebuildDungeon(APawn* Player)
 		Player->TeleportTo(Location, Player->GetActorRotation());
 	}
 	SpawnEnemies();
+	SpawnOrbs();
 }
 
 FVector AGrimVaultGameModeBase::GetStartLocation() const
@@ -230,6 +234,7 @@ void AGrimVaultGameModeBase::SpawnEnemies()
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
+	const int32 PackMax = FMath::Max(PackSizeMin, PackSizeMax);
 	for (const FVector& Point : Spawns)
 	{
 		const FIntPoint SpawnCell = Dungeon->WorldToCell(Point);
@@ -251,16 +256,139 @@ void AGrimVaultGameModeBase::SpawnEnemies()
 		}
 		OpenDirection.Z = 0.0;
 		const FRotator SpawnRotation = OpenDirection.IsNearlyZero() ? FRotator::ZeroRotator : OpenDirection.Rotation();
-		const FVector SpawnLocation = Point + FVector(0.0f, 0.0f, SpawnHeight);
 
-		if (AGrimVaultEnemy* Enemy = World->SpawnActor<AGrimVaultEnemy>(DefaultEnemyClass, SpawnLocation, SpawnRotation, SpawnParams))
+		// The first member stands on the marker, the rest are scattered around it on walkable floor.
+		const int32 PackSize = FMath::RandRange(PackSizeMin, PackMax);
+		TArray<FVector> Members;
+		for (int32 Index = 0; Index < PackSize; ++Index)
 		{
-			Enemy->InitializeAtSpawn(SpawnLocation, SpawnRotation, Dungeon);
-			SpawnedEnemies.Add(Enemy);
+			FVector Spot = Point;
+			if (Index > 0)
+			{
+				for (int32 Attempt = 0; Attempt < 12; ++Attempt)
+				{
+					const FVector2D Offset = FMath::RandPointInCircle(PackRadius);
+					const FVector Candidate = Point + FVector(Offset.X, Offset.Y, 0.0f);
+					if (!Dungeon->IsWalkable(Dungeon->WorldToCell(Candidate)))
+					{
+						continue;
+					}
+					const bool bCrowded = Members.ContainsByPredicate([&](const FVector& Other)
+					{
+						return FVector::Dist2D(Other, Candidate) < PackMinSpacing;
+					});
+					if (!bCrowded)
+					{
+						Spot = Candidate;
+						break;
+					}
+				}
+				if (Spot.Equals(Point))
+				{
+					continue; // No room left in this pack.
+				}
+			}
+			Members.Add(Spot);
+
+			const FVector SpawnLocation = Spot + FVector(0.0f, 0.0f, SpawnHeight);
+			FRotator MemberRotation = SpawnRotation;
+			MemberRotation.Yaw += FMath::FRandRange(-30.0f, 30.0f);
+
+			if (AGrimVaultEnemy* Enemy = World->SpawnActor<AGrimVaultEnemy>(DefaultEnemyClass, SpawnLocation, MemberRotation, SpawnParams))
+			{
+				Enemy->ApplyDifficulty(EnemyHealthScale, EnemyDamageScale);
+				Enemy->InitializeAtSpawn(SpawnLocation, MemberRotation, Dungeon);
+				SpawnedEnemies.Add(Enemy);
+			}
 		}
 	}
 
-	UE_LOG(LogTemp, Log, TEXT("Spawned %d enemies on monster_pack markers"), SpawnedEnemies.Num());
+	UE_LOG(LogTemp, Log, TEXT("Spawned %d enemies in %d packs on monster_pack markers"), SpawnedEnemies.Num(), Spawns.Num());
+}
+
+void AGrimVaultGameModeBase::SpawnOrb(const FVector& Location, bool bHealth)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	if (AGrimVaultOrb* Orb = World->SpawnActor<AGrimVaultOrb>(Location, FRotator::ZeroRotator, Params))
+	{
+		Orb->Configure(bHealth ? EGrimVaultOrbType::Health : EGrimVaultOrbType::Mana, OrbAmount);
+	}
+}
+
+void AGrimVaultGameModeBase::SpawnOrbs()
+{
+	if (!Dungeon || InitialOrbCount <= 0)
+	{
+		return;
+	}
+
+	const FIntPoint StartCell = Dungeon->HasPlayerStart() ? Dungeon->WorldToCell(Dungeon->GetPlayerStartLocation()) : FIntPoint(-1000, -1000);
+	const FIntPoint Grid = Dungeon->GetGridSize();
+	TArray<FIntPoint> Candidates;
+	for (int32 Y = 0; Y < Grid.Y; ++Y)
+	{
+		for (int32 X = 0; X < Grid.X; ++X)
+		{
+			const FIntPoint Cell(X, Y);
+			if (Dungeon->IsWalkable(Cell) && FMath::Max(FMath::Abs(X - StartCell.X), FMath::Abs(Y - StartCell.Y)) > OrbStartExclusionCells)
+			{
+				Candidates.Add(Cell);
+			}
+		}
+	}
+
+	// Alternate health and mana so both kinds always turn up.
+	const int32 Count = FMath::Min(InitialOrbCount, Candidates.Num());
+	for (int32 Index = 0; Index < Count; ++Index)
+	{
+		const int32 Pick = FMath::RandRange(0, Candidates.Num() - 1);
+		const FVector Location = Dungeon->CellCentre(Candidates[Pick]);
+		Candidates.RemoveAtSwap(Pick);
+		SpawnOrb(Location, Index % 2 == 0);
+	}
+	UE_LOG(LogTemp, Log, TEXT("Spawned %d health/mana orbs"), Count);
+}
+
+void AGrimVaultGameModeBase::TrySpawnOrbDrop(const FVector& Location)
+{
+	UWorld* World = GetWorld();
+	if (!World || FMath::FRand() >= OrbDropChance)
+	{
+		return;
+	}
+	// Drop onto the floor under the corpse.
+	FVector Floor = Location - FVector(0.0f, 0.0f, SpawnHeight);
+	FHitResult Hit;
+	if (World->LineTraceSingleByChannel(Hit, Location, Location - FVector(0.0f, 0.0f, 600.0f), ECC_Visibility))
+	{
+		Floor = Hit.ImpactPoint;
+	}
+	SpawnOrb(Floor, FMath::FRand() < OrbDropHealthShare);
+}
+
+void AGrimVaultGameModeBase::ClearOrbs()
+{
+	if (UWorld* World = GetWorld())
+	{
+		TArray<AGrimVaultOrb*> Orbs;
+		for (TActorIterator<AGrimVaultOrb> It(World); It; ++It)
+		{
+			Orbs.Add(*It);
+		}
+		for (AGrimVaultOrb* Orb : Orbs)
+		{
+			if (IsValid(Orb))
+			{
+				Orb->Destroy();
+			}
+		}
+	}
 }
 
 void AGrimVaultGameModeBase::PlaceStartDecal(const FVector& StartLocation) const

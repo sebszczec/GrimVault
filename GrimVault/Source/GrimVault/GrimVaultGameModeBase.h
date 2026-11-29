@@ -32,9 +32,52 @@ public:
 	const ADungeonLevelActor* GetDungeon() const { return Dungeon; }
 	const TArray<TObjectPtr<AGrimVaultEnemy>>& GetEnemies() const { return SpawnedEnemies; }
 
-	/** Enemy class spawned at each monster_pack marker (1 per marker). */
+	/** Enemy class spawned at each monster_pack marker (a pack of PackSizeMin..PackSizeMax). */
 	UPROPERTY(EditDefaultsOnly, Category = "Enemies")
 	TSubclassOf<AGrimVaultEnemy> DefaultEnemyClass;
+
+	/** Enemies per monster_pack marker. */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemies", meta = (ClampMin = "1"))
+	int32 PackSizeMin = 3;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Enemies", meta = (ClampMin = "1"))
+	int32 PackSizeMax = 5;
+
+	/** How far (uu) from the marker pack members are scattered. */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemies", meta = (ClampMin = "0.0"))
+	float PackRadius = 350.0f;
+
+	/** Pack members closer than this (uu) to each other are re-rolled. */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemies", meta = (ClampMin = "0.0"))
+	float PackMinSpacing = 150.0f;
+
+	/** Difficulty of this level's enemies: multipliers on max health and on the damage they deal. */
+	UPROPERTY(EditDefaultsOnly, Category = "Enemies", meta = (ClampMin = "0.05"))
+	float EnemyHealthScale = 0.5f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Enemies", meta = (ClampMin = "0.0"))
+	float EnemyDamageScale = 0.5f;
+
+	/** Orbs scattered on random floor when the level is built (health and mana alternate). */
+	UPROPERTY(EditDefaultsOnly, Category = "Orbs", meta = (ClampMin = "0"))
+	int32 InitialOrbCount = 6;
+
+	/** Cells around the player start where no orb is placed. */
+	UPROPERTY(EditDefaultsOnly, Category = "Orbs", meta = (ClampMin = "0"))
+	int32 OrbStartExclusionCells = 4;
+
+	/** Chance that a dying enemy drops an orb, and how likely that orb is red (else blue). */
+	UPROPERTY(EditDefaultsOnly, Category = "Orbs", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float OrbDropChance = 0.25f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Orbs", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float OrbDropHealthShare = 0.6f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Orbs", meta = (ClampMin = "1.0"))
+	float OrbAmount = 30.0f;
+
+	/** Maybe spawns an orb where an enemy died (called by AGrimVaultEnemy::Die). */
+	void TrySpawnOrbDrop(const FVector& Location);
 
 	/** The template used, relative to the project folder. */
 	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
@@ -64,8 +107,12 @@ private:
 	void ApplyLighting();
 	/** Where the pawn should stand: the player_start cell, or the grid centre if there is none. */
 	FVector GetStartLocation() const;
-	/** Spawns one enemy per monster_pack marker on the current dungeon level. */
+	/** Spawns a pack of enemies around each monster_pack marker on the current dungeon level. */
 	void SpawnEnemies();
+	/** Scatters InitialOrbCount health/mana orbs on random walkable cells away from the start. */
+	void SpawnOrbs();
+	void SpawnOrb(const FVector& Location, bool bHealth);
+	void ClearOrbs();
 	/** Destroys all spawned enemies before a dungeon rebuild. */
 	void ClearEnemies();
 	/**

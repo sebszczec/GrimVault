@@ -11,6 +11,7 @@
 #include "GrimVaultCharacter.h"
 #include "GrimVaultEnemyAIComponent.h"
 #include "GrimVaultEnemyAnimInstance.h"
+#include "GrimVaultGameModeBase.h"
 #include "GrimVaultStatsComponent.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -61,6 +62,13 @@ void AGrimVaultEnemy::InitializeAtSpawn(const FVector& SpawnLocation, const FRot
 	{
 		AIComponent->Initialize(Dungeon, SpawnLocation, SpawnRotation);
 	}
+}
+
+void AGrimVaultEnemy::ApplyDifficulty(float HealthScale, float InDamageScale)
+{
+	MaxHealth = FMath::Max(1.0f, MaxHealth * HealthScale);
+	Health = MaxHealth;
+	DamageScale = FMath::Max(0.0f, InDamageScale);
 }
 
 void AGrimVaultEnemy::StartAttack(AActor* Target)
@@ -212,6 +220,11 @@ void AGrimVaultEnemy::Die()
 	if (AIComponent)
 	{
 		AIComponent->NotifyDied();
+	}
+
+	if (AGrimVaultGameModeBase* GameMode = Cast<AGrimVaultGameModeBase>(UGameplayStatics::GetGameMode(this)))
+	{
+		GameMode->TrySpawnOrbDrop(GetActorLocation());
 	}
 
 	OnDied();

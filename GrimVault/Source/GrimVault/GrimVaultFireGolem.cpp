@@ -334,7 +334,7 @@ void AGrimVaultFireGolem::ApplyLavaStreamDamage(float EffectiveReach)
 		return;
 	}
 
-	Hero->ApplyDamage(VomitDamagePerTick, this, EGrimVaultDamageType::Fire);
+	Hero->ApplyDamage(VomitDamagePerTick * GetDamageScale(), this, EGrimVaultDamageType::Fire);
 }
 
 bool AGrimVaultFireGolem::TrySpawnLavaTrailSegment()
@@ -396,7 +396,7 @@ bool AGrimVaultFireGolem::TrySpawnLavaTrailSegment()
 	const FRotator PoolRot(0.0f, FMath::FRandRange(0.0f, 360.0f), 0.0f);
 	if (AGrimVaultLavaPool* Pool = World->SpawnActor<AGrimVaultLavaPool>(FloorLoc, PoolRot, Params))
 	{
-		Pool->Configure(this, LavaPoolRadius, LavaTrailLightIntensity, 0.25f);
+		Pool->Configure(this, LavaPoolRadius, LavaTrailLightIntensity, 0.25f, GetDamageScale());
 		++LavaTrailSpawnedCount;
 		LastLavaPoolLocation = FloorLoc;
 		return true;

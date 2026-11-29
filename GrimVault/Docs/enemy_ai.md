@@ -124,3 +124,8 @@ W grze (klawisz `~` / konsola UE) dostępne są komendy zdefiniowane w `AGrimVau
 - `DamageNearestEnemy <Amount>` — zadaje obrażenia najbliższemu żywemu wrogowi (test prowokacji i śmierci).
 - `KillNearestEnemy` — natychmiast zabija najbliższego żywego wroga (test animacji `Dead`).
 - `KillAllEnemies` — zabija wszystkich żywych wrogów na poziomie.
+
+## Skupiska i trudność poziomu
+
+- `SpawnEnemies()` stawia na każdym markerze `monster_pack` grupę `PackSizeMin..PackSizeMax` (3–5) wrogów w promieniu `PackRadius` (350 uu), na polach przechodnich, z odstępem `PackMinSpacing`.
+- `AGrimVaultEnemy::ApplyDifficulty(HealthScale, DamageScale)` skaluje życie i zadawane obrażenia (vomit i kałuże lawy). Plansza 1: `EnemyHealthScale = 0.5`, `EnemyDamageScale = 0.5` (parametry w `AGrimVaultGameModeBase`).
