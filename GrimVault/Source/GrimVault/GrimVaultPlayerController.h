@@ -6,6 +6,7 @@
 #include "GameFramework/PlayerController.h"
 #include "GrimVaultPlayerController.generated.h"
 
+class UGrimVaultConsole;
 class UInputAction;
 class UInputMappingContext;
 struct FInputActionValue;
@@ -73,6 +74,10 @@ private:
 	void SetUsingGamepad(bool bUsing);
 
 	bool bUsingGamepad = false;
+
+	/** Developer console toggled with the tilde key. */
+	UPROPERTY(Transient)
+	TObjectPtr<UGrimVaultConsole> Console;
 
 	/** Left button / primary slot: the hero attacks towards the cursor with soft auto-aim. */
 	void OnPrimaryAttack();

@@ -10,6 +10,7 @@
 #include "GameFramework/Pawn.h"
 #include "GrimVaultCharacter.h"
 #include "GrimVaultEnemy.h"
+#include "GrimVaultConsole.h"
 #include "GrimVaultEnemyAIComponent.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
@@ -33,6 +34,9 @@ void AGrimVaultPlayerController::BeginPlay()
 	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockInFullscreen);
 	InputMode.SetHideCursorDuringCapture(false);
 	SetInputMode(InputMode);
+
+	Console = NewObject<UGrimVaultConsole>(this);
+	Console->Init(this);
 }
 
 void AGrimVaultPlayerController::SetupInputComponent()
@@ -59,6 +63,13 @@ void AGrimVaultPlayerController::SetupInputComponent()
 
 bool AGrimVaultPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
+	// While the console is open the Slate widget gets the keys; this only opens it.
+	if (Params.Key == EKeys::Tilde && Params.Event == IE_Pressed && Console)
+	{
+		Console->Toggle();
+		return true;
+	}
+
 	const bool bHandled = Super::InputKey(Params);
 
 	// The last device used decides how the hero aims, and whether the cursor shows.

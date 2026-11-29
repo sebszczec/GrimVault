@@ -135,6 +135,14 @@ Wszystkie wzory są w jednym miejscu: `GrimVaultStatsComponent.cpp`. Bohater ma 
 
 ## 6. Komendy konsoli debugowej (`AGrimVaultPlayerController`)
 
+### Konsola developerska w grze (`~`)
+- Tylda otwiera i zamyka własną konsolę (`UGrimVaultConsole` + widget Slate `SGrimVaultConsole`; zamknięcie także klawiszem `Esc`). Konsola silnika pod tyldą jest wyłączona (`DefaultInput.ini`). Podczas otwarcia wejście trafia do konsoli, bohater się nie rusza. Strzałki góra/dół przeglądają historię poleceń.
+- `help` — lista komend. `stats` — statystyki bohatera (ten sam tekst co `HeroPrintStats`).
+- Nowa komenda: `RegisterCommand(Nazwa, Opis, Lambda)` w `UGrimVaultConsole::RegisterBuiltinCommands()`.
+
+### Komendy `Exec` (wywoływane przez `PlayerController->ConsoleCommand`)
+- `HeroSetStat <STR|DEX|MAG|VIT> <n>`, `HeroSetLevel <n>`, `HeroPrintStats` — patrz sekcja 3.
+
 - `HeroSetHealth <Value>` — ustawia `Health` bohatera (test kuli życia w HUD).
 - `HeroSetMana <Value>` — ustawia `Mana` bohatera (test kuli many w HUD).
 - `HeroSetDamage <Value>` — ustawia bazowe `BaseDamage` bohatera (np. `HeroSetDamage 90` pozwala zabić golema jednym ciosem).
