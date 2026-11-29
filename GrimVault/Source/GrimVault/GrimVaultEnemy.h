@@ -46,6 +46,7 @@ public:
 	const FText& GetDisplayName() const { return DisplayName; }
 	/** Scales the hero's Armor reduction: Armor / (Armor + 50 + 15 * EnemyLevel). */
 	int32 GetEnemyLevel() const { return EnemyLevel; }
+	float GetExperienceMultiplier() const { return ExperienceMultiplier; }
 	double GetLastDamagedTime() const { return LastDamagedTime; }
 	float GetWalkSpeed() const { return WalkSpeed; }
 	float GetChaseSpeed() const { return ChaseSpeed; }
@@ -71,6 +72,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Enemy", meta = (ClampMin = "1"))
 	int32 EnemyLevel = 1;
+
+	/** Scales the experience of a kill on top of EnemyLevel: 1 normal, higher for elites and bosses or harder difficulties. */
+	UPROPERTY(EditAnywhere, Category = "Enemy", meta = (ClampMin = "0.0"))
+	float ExperienceMultiplier = 1.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Enemy", meta = (ClampMin = "1.0"))
 	float MaxHealth = 100.0f;

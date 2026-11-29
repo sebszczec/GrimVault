@@ -215,6 +215,7 @@ void AGrimVaultCharacter::BeginPlay()
 	Super::BeginPlay();
 
 	Stats->OnStatsChanged.AddUObject(this, &AGrimVaultCharacter::RefreshStats);
+	Stats->OnLevelUp.AddUObject(this, &AGrimVaultCharacter::HandleLevelUp);
 	RefreshStats();
 	Health = MaxHealth;
 	Mana = MaxMana;
@@ -255,6 +256,21 @@ void AGrimVaultCharacter::RefreshStats()
 	Health = FMath::Clamp(HealthFraction * MaxHealth, 0.0f, MaxHealth);
 	Mana = FMath::Clamp(ManaFraction * MaxMana, 0.0f, MaxMana);
 	SetMoveSpeedPercentBonus(AttributeMoveSpeedSource, Stats->GetMoveSpeedBonus());
+}
+
+void AGrimVaultCharacter::HandleLevelUp(int32 NewLevel)
+{
+	if (const UWorld* World = GetWorld())
+	{
+		LevelUpTime = World->GetTimeSeconds();
+	}
+	// A level-up refills life and mana (RefreshStats already ran for the new maximums).
+	if (IsAlive())
+	{
+		Health = MaxHealth;
+		Mana = MaxMana;
+	}
+	UE_LOG(LogTemp, Log, TEXT("Hero reached level %d (%d unspent attribute points)"), NewLevel, Stats->GetUnspentPoints());
 }
 
 bool AGrimVaultCharacter::ApplyDamage(float Amount, AActor* InstigatorActor, EGrimVaultDamageType DamageType)

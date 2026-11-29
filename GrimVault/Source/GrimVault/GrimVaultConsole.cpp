@@ -34,6 +34,8 @@ void UGrimVaultConsole::RegisterBuiltinCommands()
 	RegisterCommand(TEXT("help"), TEXT("lists the available commands"), [this](const TArray<FString>&) { CmdHelp(); });
 	RegisterCommand(TEXT("stats"), TEXT("shows the hero statistics"), [this](const TArray<FString>&) { CmdStats(); });
 	RegisterCommand(TEXT("levelup"), TEXT("levelup [n]: raises the hero level by n (default 1) and grants the attribute points"), [this](const TArray<FString>& Args) { CmdLevelUp(Args); });
+	RegisterCommand(TEXT("xp"), TEXT("shows the hero level and experience"), [this](const TArray<FString>&) { CmdXp(); });
+	RegisterCommand(TEXT("givexp"), TEXT("givexp <n>: gives the hero n experience (levels up as needed)"), [this](const TArray<FString>& Args) { CmdGiveXp(Args); });
 	RegisterCommand(TEXT("give"), TEXT("give <helm|chest|gloves|boots|ring|amulet>: adds a test item to the backpack"), [this](const TArray<FString>& Args) { CmdGive(Args); });
 }
 
@@ -213,6 +215,47 @@ void UGrimVaultConsole::CmdLevelUp(const TArray<FString>& Args)
 	}
 	Print(FString::Printf(TEXT("Level %d -> %d. Unspent attribute points: %d (open the character sheet with C)."),
 		Before, Stats->GetLevel(), Stats->GetUnspentPoints()));
+}
+
+void UGrimVaultConsole::CmdXp()
+{
+	const AGrimVaultCharacter* Hero = Owner ? Cast<AGrimVaultCharacter>(Owner->GetPawn()) : nullptr;
+	if (!Hero)
+	{
+		PrintError(TEXT("No hero."));
+		return;
+	}
+
+	const UGrimVaultStatsComponent* Stats = Hero->GetStats();
+	if (Stats->GetExperienceToNextLevel() > 0)
+	{
+		Print(FString::Printf(TEXT("Level %d, XP %d / %d (%.1f%%), unspent points: %d"), Stats->GetLevel(), Stats->GetExperience(),
+			Stats->GetExperienceToNextLevel(), Stats->GetExperiencePercent() * 100.0f, Stats->GetUnspentPoints()));
+	}
+	else
+	{
+		Print(FString::Printf(TEXT("Level %d (max level), unspent points: %d"), Stats->GetLevel(), Stats->GetUnspentPoints()));
+	}
+}
+
+void UGrimVaultConsole::CmdGiveXp(const TArray<FString>& Args)
+{
+	AGrimVaultCharacter* Hero = Owner ? Cast<AGrimVaultCharacter>(Owner->GetPawn()) : nullptr;
+	if (!Hero)
+	{
+		PrintError(TEXT("No hero to give experience to."));
+		return;
+	}
+	if (Args.IsEmpty() || !Args[0].IsNumeric() || FCString::Atoi(*Args[0]) < 1)
+	{
+		PrintError(TEXT("Usage: givexp <n> with n a positive whole number."));
+		return;
+	}
+
+	UGrimVaultStatsComponent* Stats = Hero->GetStats();
+	const int32 Before = Stats->GetLevel();
+	Stats->AddExperience(FCString::Atoi(*Args[0]));
+	Print(FString::Printf(TEXT("Level %d -> %d, XP %d / %d."), Before, Stats->GetLevel(), Stats->GetExperience(), Stats->GetExperienceToNextLevel()));
 }
 
 void UGrimVaultConsole::CmdGive(const TArray<FString>& Args)

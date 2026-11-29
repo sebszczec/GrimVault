@@ -29,6 +29,16 @@ namespace
 	constexpr float FireResistPerVitality = 0.003f;
 	constexpr float ArmorConstant = 50.0f;
 	constexpr float ArmorPerEnemyLevel = 15.0f;
+
+	constexpr float ExperienceBase = 100.0f;
+	constexpr float ExperienceExponent = 1.8f;
+	constexpr float KillExperienceBase = 12.0f;
+	constexpr float KillExperienceExponent = 1.5f;
+	// Hero above the monster: -15% per level of difference, never below 5%. Below: +10% per level, up to 5 levels.
+	constexpr float OverLevelPenalty = 0.15f;
+	constexpr float MinLevelFactor = 0.05f;
+	constexpr float UnderLevelBonus = 0.10f;
+	constexpr int32 MaxUnderLevelBonusSteps = 5;
 }
 
 UGrimVaultStatsComponent::UGrimVaultStatsComponent()
@@ -39,9 +49,62 @@ UGrimVaultStatsComponent::UGrimVaultStatsComponent()
 void UGrimVaultStatsComponent::SetLevel(int32 NewLevel)
 {
 	Level = FMath::Clamp(NewLevel, 1, MaxLevel);
+	Experience = 0;
 	// Spent points can never exceed what the level grants.
 	SpentPoints = FMath::Min(SpentPoints, (Level - 1) * PointsPerLevel);
 	OnStatsChanged.Broadcast();
+}
+
+int32 UGrimVaultStatsComponent::ExperienceForLevel(int32 Level)
+{
+	return FMath::RoundToInt(ExperienceBase * FMath::Pow(static_cast<float>(FMath::Max(1, Level)), ExperienceExponent));
+}
+
+int32 UGrimVaultStatsComponent::ComputeKillExperience(int32 MonsterLevel, float Multiplier, int32 HeroLevel)
+{
+	const int32 SafeMonsterLevel = FMath::Max(1, MonsterLevel);
+	const int32 Difference = HeroLevel - SafeMonsterLevel;
+	const float LevelFactor = Difference > 0
+		? FMath::Max(MinLevelFactor, 1.0f - OverLevelPenalty * Difference)
+		: 1.0f + UnderLevelBonus * FMath::Min(MaxUnderLevelBonusSteps, -Difference);
+	const float Base = KillExperienceBase * FMath::Pow(static_cast<float>(SafeMonsterLevel), KillExperienceExponent);
+	return FMath::Max(1, FMath::RoundToInt(Base * FMath::Max(0.0f, Multiplier) * LevelFactor));
+}
+
+int32 UGrimVaultStatsComponent::GetExperienceToNextLevel() const
+{
+	return Level >= MaxLevel ? 0 : ExperienceForLevel(Level);
+}
+
+float UGrimVaultStatsComponent::GetExperiencePercent() const
+{
+	const int32 Needed = GetExperienceToNextLevel();
+	return Needed > 0 ? FMath::Clamp(static_cast<float>(Experience) / Needed, 0.0f, 1.0f) : 1.0f;
+}
+
+void UGrimVaultStatsComponent::AddExperience(int32 Amount)
+{
+	if (Amount <= 0 || Level >= MaxLevel)
+	{
+		return;
+	}
+
+	// 64-bit: a large debug grant must not overflow while it pays for many levels.
+	int64 Pool = static_cast<int64>(Experience) + Amount;
+	bool bLeveled = false;
+	while (Level < MaxLevel && Pool >= ExperienceForLevel(Level))
+	{
+		Pool -= ExperienceForLevel(Level);
+		++Level;
+		bLeveled = true;
+	}
+	Experience = Level >= MaxLevel ? 0 : static_cast<int32>(Pool);
+
+	OnStatsChanged.Broadcast();
+	if (bLeveled)
+	{
+		OnLevelUp.Broadcast(Level);
+	}
 }
 
 int32 UGrimVaultStatsComponent::GetUnspentPoints() const
@@ -287,11 +350,11 @@ float UGrimVaultStatsComponent::ComputeDamageTaken(float RawDamage, EGrimVaultDa
 FString UGrimVaultStatsComponent::DescribeStats(float RawBaseDamage) const
 {
 	return FString::Printf(
-		TEXT("Level %d (unspent %d) | STR %.1f DEX %.1f MAG %.1f VIT %.1f\n")
+		TEXT("Level %d (XP %d/%d, unspent points %d) | STR %.1f DEX %.1f MAG %.1f VIT %.1f\n")
 		TEXT("Life %.1f (regen %.2f/s) | Mana %.1f (regen %.2f/s) | SpellPower x%.2f\n")
 		TEXT("Damage %.1f | Crit %.2f%% x%.2f | AttackSpeed x%.2f | MoveSpeed %+.1f%% | DodgeCooldown x%.2f\n")
 		TEXT("Armor %.1f (-%.1f%% vs level 1) | Resist fire %.1f%% ice %.1f%% lightning %.1f%% poison %.1f%%"),
-		Level, GetUnspentPoints(), GetStrength(), GetDexterity(), GetMagic(), GetVitality(),
+		Level, Experience, GetExperienceToNextLevel(), GetUnspentPoints(), GetStrength(), GetDexterity(), GetMagic(), GetVitality(),
 		GetMaxLife(), GetLifeRegen(), GetMaxMana(), GetManaRegen(), GetSpellPower(),
 		ComputeHitDamage(RawBaseDamage), GetCritChance() * 100.0f, GetCritMultiplier(), GetAttackSpeed(),
 		GetMoveSpeedBonus() * 100.0f, GetDodgeCooldownFactor(),

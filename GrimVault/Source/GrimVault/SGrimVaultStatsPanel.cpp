@@ -40,6 +40,12 @@ void SGrimVaultStatsPanel::Construct(const FArguments& InArgs)
 	AddHeader(TEXT("Statistics"));
 	AddRow(TEXT("Level"), WithStats([](const AGrimVaultCharacter&, const UGrimVaultStatsComponent& S)
 		{ return FString::Printf(TEXT("%d / %d"), S.GetLevel(), UGrimVaultStatsComponent::MaxLevel); }));
+	AddRow(TEXT("Experience"), WithStats([](const AGrimVaultCharacter&, const UGrimVaultStatsComponent& S)
+		{
+			return S.GetExperienceToNextLevel() > 0
+				? FString::Printf(TEXT("%d / %d  (%.0f%%)"), S.GetExperience(), S.GetExperienceToNextLevel(), S.GetExperiencePercent() * 100.0f)
+				: FString(TEXT("max level"));
+		}));
 
 	AddHeader(TEXT("Attributes"));
 	AddRow(TEXT("Strength"), WithStats([](const AGrimVaultCharacter&, const UGrimVaultStatsComponent& S) { return FString::Printf(TEXT("%.0f"), S.GetStrength()); }));

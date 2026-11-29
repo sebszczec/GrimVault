@@ -8,8 +8,11 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GrimVaultCharacter.h"
 #include "GrimVaultEnemyAIComponent.h"
 #include "GrimVaultEnemyAnimInstance.h"
+#include "GrimVaultStatsComponent.h"
+#include "Kismet/GameplayStatics.h"
 
 AGrimVaultEnemy::AGrimVaultEnemy()
 {
@@ -170,6 +173,17 @@ void AGrimVaultEnemy::Die()
 	bAttacking = false;
 	ActiveAttackTarget.Reset();
 	UE_LOG(LogTemp, Log, TEXT("%s died (Life reached 0)"), *DisplayName.ToString());
+
+	// The hero collects the experience of every kill (single player).
+	if (const AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(UGameplayStatics::GetPlayerPawn(this, 0)))
+	{
+		if (UGrimVaultStatsComponent* HeroStats = Hero->GetStats())
+		{
+			const int32 Experience = UGrimVaultStatsComponent::ComputeKillExperience(EnemyLevel, ExperienceMultiplier, HeroStats->GetLevel());
+			UE_LOG(LogTemp, Log, TEXT("%s gave %d experience"), *DisplayName.ToString(), Experience);
+			HeroStats->AddExperience(Experience);
+		}
+	}
 
 	if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
 	{

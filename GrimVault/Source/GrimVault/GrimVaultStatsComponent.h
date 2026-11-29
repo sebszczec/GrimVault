@@ -104,7 +104,7 @@ public:
 	// ---- Level and attribute points --------------------------------------------------------------------------
 
 	int32 GetLevel() const { return Level; }
-	/** Clamped to [1, MaxLevel]. Points already spent stay; unspent points follow the new level. */
+	/** Clamped to [1, MaxLevel]. Points already spent stay; unspent points follow the new level. Resets the experience of the level. */
 	void SetLevel(int32 NewLevel);
 	int32 GetUnspentPoints() const;
 
@@ -114,6 +114,31 @@ public:
 	/** Debug: sets the base (pre-gear) value of an attribute directly, without spending points. */
 	void SetBaseAttribute(EGrimVaultStat Stat, float Value);
 	float GetBaseAttribute(EGrimVaultStat Stat) const;
+
+	// ---- Experience ------------------------------------------------------------------------------------------
+
+	/** Raised after a level gained from experience (not by SetLevel), once per AddExperience call, with the new level. */
+	DECLARE_MULTICAST_DELEGATE_OneParam(FOnLevelUp, int32);
+	FOnLevelUp OnLevelUp;
+
+	/** Experience needed to go from Level to Level + 1: round(100 * Level^1.8). */
+	static int32 ExperienceForLevel(int32 Level);
+
+	/**
+	 * Experience for one kill: round(12 * MonsterLevel^1.5 * Multiplier * LevelFactor), at least 1. LevelFactor is
+	 * max(0.05, 1 - 0.15 * D) when the hero is D levels above the monster, and 1 + 0.1 * min(5, -D) when below.
+	 */
+	static int32 ComputeKillExperience(int32 MonsterLevel, float Multiplier, int32 HeroLevel);
+
+	/** Experience gathered inside the current level (0 .. GetExperienceToNextLevel()). */
+	int32 GetExperience() const { return Experience; }
+	/** Experience the current level needs; 0 at MaxLevel. */
+	int32 GetExperienceToNextLevel() const;
+	/** 0..1 progress through the current level; 1 at MaxLevel. */
+	float GetExperiencePercent() const;
+
+	/** Adds experience and levels up as often as it pays for; the remainder carries over. Ignored at MaxLevel. */
+	void AddExperience(int32 Amount);
 
 	// ---- Gear modifiers --------------------------------------------------------------------------------------
 
@@ -206,6 +231,9 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Stats")
 	float BaseVitality = StatBase;
+
+	/** Experience gathered inside the current level. */
+	int32 Experience = 0;
 
 	/** Points handed out through AllocatePoint (not counting SetBaseAttribute). */
 	int32 SpentPoints = 0;

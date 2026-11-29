@@ -52,6 +52,8 @@ private:
 	void CmdStats();
 	void CmdLevelUp(const TArray<FString>& Args);
 	void CmdGive(const TArray<FString>& Args);
+	void CmdXp();
+	void CmdGiveXp(const TArray<FString>& Args);
 	void AddLine(const FString& Line, const FLinearColor& Color);
 
 	UPROPERTY(Transient)

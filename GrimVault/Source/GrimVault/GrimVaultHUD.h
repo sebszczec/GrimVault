@@ -59,6 +59,8 @@ private:
 	void DrawFps(float Scale);
 	void DrawMinimap(float Scale);
 	void DrawActionBar(float Scale);
+	/** Thin experience strip along the bottom edge under the action bar, its hover tooltip and the "LEVEL UP!" banner. */
+	void DrawExperienceBar(float Scale);
 	void DrawMouseSlot(const FVector2D& Pos, float Size, float Scale, UTexture2D* Icon,
 		const FString& FallbackText, const FString& KeyLabel, bool bActive, float CooldownFrac);
 	/** Resets the explored cells and re-reads the torch cells after a rebuild. */

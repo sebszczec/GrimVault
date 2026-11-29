@@ -92,6 +92,26 @@ Wszystkie wzory są w jednym miejscu: `GrimVaultStatsComponent.cpp`. Bohater ma 
 - **Obrona:** `Reduction = Armor / (Armor + 50 + 15·EnemyLevel)` (cap 75%), `Taken = max(1, Raw·(1 − Reduction))`. Obrażenia żywiołowe (`EGrimVaultDamageType`: `Fire`, `Ice`, `Lightning`, `Poison`) omijają Armor i podlegają tylko odporności na swój żywioł: `Taken = max(1, Raw·(1 − Resist))` (`GetResist(Type)`). Dziś w grze zadają je tylko źródła ognia (kałuże lawy, wymioty golema); lód, błyskawice i trucizna są gotowe pod przyszłych wrogów i pułapki. Odporność na ogień dodatkowo rośnie z VIT, pozostałe pochodzą wyłącznie ze sprzętu. `EnemyLevel` to pole `AGrimVaultEnemy` (domyślnie 1).
 - **Komendy:** `HeroSetStat <STR|DEX|MAG|VIT> <n>`, `HeroSetLevel <n>`, `HeroPrintStats`. Test wzorów: automation test `GrimVault.Stats.Formulas`; test plecaka i punktów: `GrimVault.Inventory.EquipAndLevelUp`.
 
+### Doświadczenie i awans (XP)
+Wszystkie wzory są w `UGrimVaultStatsComponent` (stałe w `GrimVaultStatsComponent.cpp`), nagroda przyznawana jest w `AGrimVaultEnemy::Die()`.
+
+- **XP do następnego poziomu:** `Need(L) = round(100 · L^1.8)`. Krzywa potęgowa, każdy poziom wyraźnie droższy od poprzedniego.
+- **XP za potwora:** `XP = max(1, round(12 · ML^1.5 · EnemyXpMult · LevelFactor))`, gdzie `ML` to `AGrimVaultEnemy::EnemyLevel`, a `EnemyXpMult` to `ExperienceMultiplier` (domyślnie 1; zarezerwowane na elity, bossów i poziomy trudności).
+- **Różnica poziomów (`D = poziom bohatera − ML`):** bohater silniejszy (`D > 0`): `LevelFactor = max(0.05, 1 − 0.15·D)`; potwór silniejszy (`D < 0`): `LevelFactor = 1 + 0.10·min(5, −D)` (max ×1.5). Dzięki temu nie da się szybko podnosić poziomu na słabych potworach.
+- **Awans:** `AddExperience()` odejmuje `Need(L)` tak długo, jak starcza XP (jedna nagroda może dać kilka poziomów, reszta przechodzi na kolejny poziom). Każdy poziom daje `+5` punktów atrybutów, a delegat `OnLevelUp` napełnia życie i manę (`AGrimVaultCharacter::HandleLevelUp`). Na poziomie 50 XP się zatrzymuje (pasek pełny). `SetLevel` (komenda `levelup`, `HeroSetLevel`) zeruje XP bieżącego poziomu. XP dostaje bohater za każdą śmierć potwora (także po `KillAllEnemies`).
+
+| Poziom bohatera | XP do następnego poziomu | XP za potwora tego samego poziomu | Zabójstw na poziom |
+|---|---|---|---|
+| 1 | 100 | 12 | 9 |
+| 5 | 1 811 | 134 | 14 |
+| 10 | 6 310 | 380 | 17 |
+| 25 | 32 880 | 1 500 | 22 |
+| 49 | 110 300 | 4 116 | 27 |
+
+- **HUD:** cienki pasek XP (`AGrimVaultHUD::DrawExperienceBar`) pod paskiem akcji, na szerokość paska akcji, z podziałką co 10%. Po najechaniu kursorem pokazuje „Level N, XP x / y (z%)”. Po awansie przez 2,5 s widać napis „LEVEL UP!”. Postęp jest też w oknie postaci (wiersz „Experience”).
+- **Komendy konsoli:** `xp` (poziom i postęp), `givexp <n>` (daje `n` XP).
+- **Test:** `GrimVault.Stats.Experience`.
+
 ### Jak poziom i sprzęt wpływają na charakterystyki
 
 **Poziom (`1–50`).** Każdy poziom daje `+5` punktów atrybutów (`AllocatePoint` wydaje 1 punkt na +1 do STR/DEX/MAG/VIT; poziom 50 = 245 punktów) oraz bezpośrednio `+4` życia i `+2` many. Wydane punkty nie przepadają przy obniżeniu poziomu ponad to, co poziom przyznaje (`SetLevel`). Poziom nie zmienia obrażeń ani pancerza bezpośrednio, ale `EnemyLevel` wroga osłabia pancerz (patrz Obrona).
@@ -163,6 +183,7 @@ Ważne zależności: atrybut ze sprzętu (np. `+3 STR` z rękawic) zwiększa te�
   - **Slot 1 (`Sword Attack`):** wyświetla ikonę `T_UI_Skill_SwordAttack` w gotyckiej ramce z pazurami i oznaczeniem `"1"`, podświetla obramowanie podczas aktywnego ataku, pozwala wyzwolić cięcie kliknięciem LPM (`GetSkillSlotAtPoint`) oraz pokazuje tooltip z aktualnymi obrażeniami (`Dmg`) po najechaniu kursorem.
 - **Paski życia wrogów:** wyświetlają się nad głowami wrogów rannych, wskazanych kursorem lub aktywnie walczących w pobliżu (`1200 uu`).
 - **Minimapa (prawy górny róg):** mgła wojny z promieniem odkrywania `RevealRadius = 6` kafelków, obraca się zgodnie z kamerą, oznacza pochodnie oraz schody góra/dół; resetuje się przy `R`.
+- **Pasek doświadczenia:** cienki pasek na samym dole ekranu pod paskiem akcji (patrz „Doświadczenie i awans”).
 - **Licznik FPS (lewy górny róg):** odświeżany 4×/s.
 - **Okno postaci** (`SGrimVaultCharacterWindow`, otwierane przez `AGrimVaultPlayerController::ToggleCharacterWindow`): dwie zakładki ze wspólnym panelem statystyk po prawej (`SGrimVaultStatsPanel`: atrybuty, obrażenia, krytyk, szybkość ataku, życie, mana, pancerz z redukcją, odporności na ogień, lód, błyskawice i truciznę, bonus prędkości ruchu; wartości odczytywane na żywo).
   - **Karta postaci (`C`):** poziom, nieprzydzielone punkty i przyciski `+` przy STR/DEX/MAG/VIT (`UGrimVaultStatsComponent::AllocatePoint`).
@@ -177,6 +198,7 @@ Ważne zależności: atrybut ze sprzętu (np. `+3 STR` z rękawic) zwiększa te�
 - Tylda otwiera i zamyka własną konsolę (`UGrimVaultConsole` + widget Slate `SGrimVaultConsole`; zamknięcie także klawiszem `Esc`). Konsola silnika pod tyldą jest wyłączona (`DefaultInput.ini`). Podczas otwarcia wejście trafia do konsoli, bohater się nie rusza. Strzałki góra/dół przeglądają historię poleceń.
 - `help` — lista komend. `stats` — statystyki bohatera (ten sam tekst co `HeroPrintStats`).
 - `levelup [n]` — podnosi poziom bohatera o `n` (domyślnie 1, max poziom 50) i wypisuje poziom oraz liczbę nieprzydzielonych punktów atrybutów.
+- `xp` — poziom i postęp doświadczenia. `givexp <n>` — daje `n` XP (awansuje, jeśli starczy).
 - `give <helm|chest|gloves|boots|ring|amulet>` — dodaje testowy przedmiot do plecaka (`FGrimVaultItem::MakeTestItem`).
 - Nowa komenda: `RegisterCommand(Nazwa, Opis, Lambda)` w `UGrimVaultConsole::RegisterBuiltinCommands()`.
 

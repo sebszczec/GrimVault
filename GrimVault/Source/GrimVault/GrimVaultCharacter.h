@@ -157,8 +157,11 @@ public:
 
 	UGrimVaultStatsComponent* GetStats() const { return Stats; }
 	UGrimVaultInventoryComponent* GetInventory() const { return Inventory; }
+	/** World time of the last level gained from experience (the HUD shows "LEVEL UP!" for a moment); very negative before the first. */
+	double GetLevelUpTime() const { return LevelUpTime; }
 	/** Re-reads MaxHealth, MaxMana, the movement speed bonus and the weapon's modifiers from the stats; keeps the Health/Mana proportions. */
 	void RefreshStats();
+	void HandleLevelUp(int32 NewLevel);
 
 	float GetBaseWalkSpeed() const { return BaseWalkSpeed; }
 	float GetBaseRunSpeed() const { return BaseRunSpeed; }
@@ -238,6 +241,8 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Stats")
 	TObjectPtr<UGrimVaultStatsComponent> Stats;
+
+	double LevelUpTime = -1000.0;
 
 	/** Backpack and worn gear; worn items feed their modifiers into Stats. */
 	UPROPERTY(VisibleAnywhere, Category = "Inventory")

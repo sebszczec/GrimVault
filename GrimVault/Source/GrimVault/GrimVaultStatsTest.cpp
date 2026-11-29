@@ -98,6 +98,57 @@ bool FGrimVaultStatsFormulaTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGrimVaultExperienceTest, "GrimVault.Stats.Experience",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FGrimVaultExperienceTest::RunTest(const FString& Parameters)
+{
+	using Stats = UGrimVaultStatsComponent;
+
+	// Experience needed per level: round(100 * L^1.8).
+	TestEqual(TEXT("Need L1"), Stats::ExperienceForLevel(1), 100);
+	TestEqual(TEXT("Need L10"), Stats::ExperienceForLevel(10), 6310);
+	TestTrue(TEXT("Each level costs more"), Stats::ExperienceForLevel(11) > Stats::ExperienceForLevel(10));
+
+	// Kill experience: 12 * ML^1.5 * multiplier * level factor.
+	TestEqual(TEXT("L1 monster, L1 hero"), Stats::ComputeKillExperience(1, 1.0f, 1), 12);
+	TestEqual(TEXT("L4 monster, L4 hero"), Stats::ComputeKillExperience(4, 1.0f, 4), 96);
+	TestEqual(TEXT("Elite x3"), Stats::ComputeKillExperience(1, 3.0f, 1), 36);
+	TestEqual(TEXT("Hero 2 levels above"), Stats::ComputeKillExperience(4, 1.0f, 6), FMath::RoundToInt(96.0f * 0.7f));
+	TestEqual(TEXT("Hero far above: floor 5%"), Stats::ComputeKillExperience(4, 1.0f, 40), FMath::RoundToInt(96.0f * 0.05f));
+	TestEqual(TEXT("Monster 2 levels above"), Stats::ComputeKillExperience(4, 1.0f, 2), FMath::RoundToInt(96.0f * 1.2f));
+	TestEqual(TEXT("Monster bonus capped at x1.5"), Stats::ComputeKillExperience(10, 1.0f, 1), FMath::RoundToInt(12.0f * 31.6227766f * 1.5f));
+	TestEqual(TEXT("At least 1"), Stats::ComputeKillExperience(1, 1.0f, 50), 1);
+
+	// Leveling: the remainder carries over and several levels can pass in one grant.
+	Stats* Hero = NewObject<Stats>(GetTransientPackage());
+	int32 LastLevelUp = 0;
+	Hero->OnLevelUp.AddLambda([&LastLevelUp](int32 NewLevel) { LastLevelUp = NewLevel; });
+	Hero->AddExperience(99);
+	TestEqual(TEXT("No level yet"), Hero->GetLevel(), 1);
+	TestEqual(TEXT("Experience kept"), Hero->GetExperience(), 99);
+	Hero->AddExperience(1);
+	TestEqual(TEXT("Level 2"), Hero->GetLevel(), 2);
+	TestEqual(TEXT("Reset after level"), Hero->GetExperience(), 0);
+	TestEqual(TEXT("Level-up event"), LastLevelUp, 2);
+	TestEqual(TEXT("Points from level"), Hero->GetUnspentPoints(), Stats::PointsPerLevel);
+
+	Hero->AddExperience(Stats::ExperienceForLevel(2) + Stats::ExperienceForLevel(3) + 7);
+	TestEqual(TEXT("Two levels at once"), Hero->GetLevel(), 4);
+	TestEqual(TEXT("Remainder"), Hero->GetExperience(), 7);
+	TestEqual(TEXT("Percent"), Hero->GetExperiencePercent(), 7.0f / Stats::ExperienceForLevel(4), 0.0001f);
+
+	// SetLevel resets the progress; the maximum level stops collecting.
+	Hero->SetLevel(10);
+	TestEqual(TEXT("SetLevel resets experience"), Hero->GetExperience(), 0);
+	Hero->AddExperience(2000000000);
+	TestEqual(TEXT("Max level"), Hero->GetLevel(), Stats::MaxLevel);
+	TestEqual(TEXT("No experience at max"), Hero->GetExperience(), 0);
+	TestEqual(TEXT("Full bar at max"), Hero->GetExperiencePercent(), 1.0f);
+
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGrimVaultInventoryTest, "GrimVault.Inventory.EquipAndLevelUp",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 

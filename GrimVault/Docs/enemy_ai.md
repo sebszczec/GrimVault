@@ -98,6 +98,7 @@ Po powrocie w promień `ArriveDistance` (`60 uu`) od `HomeLocation`, wróg obrac
 | Prędkości | `WalkSpeed = 280 uu/s`, `ChaseSpeed = 520 uu/s` |
 | Zasięg ataku | `AttackRange = 450.0f` (4.5 m środek–środek pod zionięcie lawą) |
 | Światło | `GlowLight`: `45 cd`, kolor `(1.0, 0.35, 0.08)`, promień `380 uu`, gaśnie przez `1.5 s` po śmierci |
+| Poziom i XP | `EnemyLevel = 1`, `ExperienceMultiplier = 1.0` → **12 XP** za zabicie bohaterowi na poziomie 1 (wzór i skalowanie: `player_mechanics.md`, „Doświadczenie i awans”). Nagroda przyznawana jest w `AGrimVaultEnemy::Die()`; nowy typ wroga ustawia tylko `EnemyLevel` i `ExperienceMultiplier` |
 | Spawn | Po 1 sztuce na każdym markerze `monster_pack` z `.level.json` (7 na mapie `grimvault-01.level.json`) |
 
 ---

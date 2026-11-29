@@ -17,6 +17,7 @@
 #include "GrimVaultEnemy.h"
 #include "GrimVaultEnemyAIComponent.h"
 #include "GrimVaultPit.h"
+#include "GrimVaultStatsComponent.h"
 #include "GrimVaultStairs.h"
 #include "GrimVaultTorch.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -168,6 +169,7 @@ void AGrimVaultHUD::DrawHUD()
 	DrawFps(Scale);
 	DrawMinimap(Scale);
 	DrawActionBar(Scale);
+	DrawExperienceBar(Scale);
 	DrawDeathOverlay(Scale);
 }
 
@@ -482,6 +484,91 @@ void AGrimVaultHUD::DrawActionBar(float Scale)
 		TEXT("ATK"), TEXT("LMB"), bAttacking, 0.0f);
 	DrawMouseSlot(L.RightMouseSlotPos, L.MouseSlotSize, L.Scale, SkillRollDodgeTex,
 		TEXT("ROLL"), TEXT("RMB"), bDodging, DodgeCdFrac);
+}
+
+void AGrimVaultHUD::DrawExperienceBar(float Scale)
+{
+	const AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetOwningPawn());
+	const UGrimVaultStatsComponent* Stats = Hero ? Hero->GetStats() : nullptr;
+	if (!Stats)
+	{
+		return;
+	}
+
+	const FActionBarLayout L = ComputeActionBarLayout(Canvas->ClipX, Canvas->ClipY);
+	const float Border = FMath::Max(1.0f, 1.0f * L.Scale);
+	const float BarH = FMath::Max(3.0f, 5.0f * L.Scale);
+	// The action bar ends 8 px above the screen edge; the strip sits in that gap.
+	const float Left = L.BarPos.X;
+	const float Top = Canvas->ClipY - 2.0f * L.Scale - BarH;
+	const float BarW = L.BarWidth;
+	const float Pct = Stats->GetExperiencePercent();
+
+	const FLinearColor ExperienceFill(0.62f, 0.45f, 0.14f, 0.95f);
+	DrawRect(FLinearColor(0.02f, 0.015f, 0.02f, 0.85f), Left, Top, BarW, BarH);
+	if (Pct > 0.0f)
+	{
+		DrawRect(ExperienceFill, Left, Top, BarW * Pct, BarH);
+	}
+	// Tenths, to read the progress at a glance.
+	for (int32 Tick = 1; Tick < 10; ++Tick)
+	{
+		DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.55f), Left + BarW * Tick * 0.1f - 0.5f, Top, 1.0f, BarH);
+	}
+	DrawRect(TarnishedGold, Left - Border, Top - Border, BarW + 2.0f * Border, Border);
+	DrawRect(TarnishedGold, Left - Border, Top + BarH, BarW + 2.0f * Border, Border);
+	DrawRect(TarnishedGold, Left - Border, Top, Border, BarH);
+	DrawRect(TarnishedGold, Left + BarW, Top, Border, BarH);
+
+	UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
+	if (!Font)
+	{
+		return;
+	}
+	const float TextScale = FMath::Max(0.85f, L.Scale * 0.95f);
+
+	// Tooltip while the cursor rests on the strip.
+	float MouseX = 0.0f;
+	float MouseY = 0.0f;
+	if (PlayerOwner && PlayerOwner->GetMousePosition(MouseX, MouseY)
+		&& MouseX >= Left && MouseX <= Left + BarW && MouseY >= Top - 4.0f * L.Scale && MouseY <= Canvas->ClipY)
+	{
+		const FString Label = Stats->GetLevel() >= UGrimVaultStatsComponent::MaxLevel
+			? FString::Printf(TEXT("Level %d  (max level)"), Stats->GetLevel())
+			: FString::Printf(TEXT("Level %d   XP %d / %d  (%.0f%%)"), Stats->GetLevel(), Stats->GetExperience(),
+				Stats->GetExperienceToNextLevel(), Pct * 100.0f);
+		float TextW = 0.0f;
+		float TextH = 0.0f;
+		Canvas->TextSize(Font, Label, TextW, TextH, TextScale, TextScale);
+		const float Pad = 6.0f * L.Scale;
+		const float BoxX = FMath::Clamp(MouseX - TextW * 0.5f, Pad, Canvas->ClipX - TextW - 3.0f * Pad);
+		const float BoxY = Top - TextH - 3.0f * Pad;
+		DrawRect(TooltipBg, BoxX - Pad, BoxY - Pad * 0.5f, TextW + 2.0f * Pad, TextH + Pad);
+		FCanvasTextItem Text(FVector2D(BoxX, BoxY), FText::FromString(Label), Font, Bone);
+		Text.Scale = FVector2D(TextScale);
+		Text.EnableShadow(FLinearColor::Black);
+		Canvas->DrawItem(Text);
+	}
+
+	// "LEVEL UP!" banner above the action bar, fading out.
+	constexpr double BannerSeconds = 2.5;
+	const UWorld* World = GetWorld();
+	const double Since = World ? World->GetTimeSeconds() - Hero->GetLevelUpTime() : BannerSeconds;
+	if (Since >= 0.0 && Since < BannerSeconds)
+	{
+		const float Alpha = FMath::Clamp(static_cast<float>((BannerSeconds - Since) / 1.0), 0.0f, 1.0f);
+		UFont* BannerFont = GEngine->GetMediumFont();
+		const float BannerScale = FMath::Max(1.4f, L.Scale * 1.8f);
+		const FString Banner = FString::Printf(TEXT("LEVEL UP!  %d"), Stats->GetLevel());
+		float TextW = 0.0f;
+		float TextH = 0.0f;
+		Canvas->TextSize(BannerFont, Banner, TextW, TextH, BannerScale, BannerScale);
+		FCanvasTextItem Text(FVector2D(Canvas->ClipX * 0.5f - TextW * 0.5f, L.BarPos.Y - TextH - 18.0f * L.Scale),
+			FText::FromString(Banner), BannerFont, FLinearColor(0.95f, 0.78f, 0.35f, Alpha));
+		Text.Scale = FVector2D(BannerScale);
+		Text.EnableShadow(FLinearColor(0.0f, 0.0f, 0.0f, Alpha));
+		Canvas->DrawItem(Text);
+	}
 }
 
 void AGrimVaultHUD::DrawFps(float Scale)
