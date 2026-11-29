@@ -26,11 +26,10 @@ Sterowanie w stylu Diablo/ARPG (wszystkie akcje Enhanced Input tworzone w C++):
 |---|---|---|
 | Obrót do kursora | **Mysz (ruch)** | Bohater patrzy na kursor: `AGrimVaultCharacter::GetCursorGroundPoint()` rzutuje promień z kursora na poziomą płaszczyznę na wysokości postaci (nie na geometrię lochu), a `Tick` obraca postać do tego punktu z prędkością `RotationRate = 1140°/s` (`bOrientRotationToMovement = false`). Martwa strefa `50 uu` wokół postaci; brak obrotu podczas uniku, ataku i latania. Kursor jest widoczny (`FInputModeGameAndUI`, zablokowany w oknie). Nie ma ruchu przez klik. |
 | Ruch klawiaturą | **W / A / S / D** | Ruch względem obrotu kamery izometrycznej (`W` = w górę ekranu), niezależny od kierunku patrzenia (strafe i cofanie bez obrotu; ruch bokiem ma mnożnik `StrafeMoveSpeedMultiplier = 0.78f`). Zablokowany podczas ataku i uniku. |
-| Bieg / Chód | **Left Shift** | Przełącza prędkość między `BaseWalkSpeed = 600 uu/s` a `BaseRunSpeed = 1000 uu/s`, skalowanymi przez modyfikatory ze sprzętu (`MoveSpeedModifiers`, `BaseMaxAcceleration = 4200`, `BaseBrakingDeceleration = 5600`, zwrot `1140°/s`). |
+| Prędkość ruchu | *(brak biegu)* | Jedna prędkość `BaseWalkSpeed = 600 uu/s`, skalowana tylko przez modyfikatory ze sprzętu (`MoveSpeedModifiers`, `BaseMaxAcceleration = 4200`, `BaseBrakingDeceleration = 5600`, zwrot `1140°/s`). |
 | Atak mieczem (Skill 1) | **LPM (klik / przytrzymanie)** lub **LPM na slocie 1 GUI** | Zatrzymuje ruch i wykonuje cięcie w stronę kursora: `FindAttackTarget()` wybiera najbliższego żywego wroga w stożku `AutoAimHalfAngle` wokół kierunku do kursora (do `AutoAimRange`), a bez wroga celuje w punkt kursora. Przytrzymanie LPM lub ponowne kliknięcie od połowy zamachu (`AttackBufferStart = 0.5`) kolejkuje kolejny cios. |
 | Unik (Roll Dodge) | **PPM (klik)** | Wykonuje fizyczny przewrót w kierunku `W/A/S/D` (bez klawisza: w stronę kursora) (`A_Warlord_Roll_Dodge_3`). Obsługiwany bezpośrednio w `InputKey` (`IE_Pressed` i `IE_DoubleClick`, działa także przy kursorze nad HUD). Natychmiast przerywa aktywny atak (*dodge-cancel*); klik PPM od `DodgeBufferStart = 0.05` kolejkuje 2. szybki unik bezpośrednio po pierwszym (`MaxChainedDodges = 2`). |
 | Zmiana broni | *(wyłączona pod 1/2/3)* | Bohater startuje z mieczem `DA_Sword_01`. Skróty klawiszowe `1/2/3` zmiany mieczy zostały wyłączone; metoda `EquipWeapon(int32)` pozostaje w C++ na potrzeby przyszłego systemu ekwipunku. |
-| Skok | **Spacja** | Standardowy skok (`JumpZVelocity = 600 uu/s`). |
 | Tryb latania | **F** | Przełącza kolizję i `MOVE_Flying` (`Q/E` góra/dół, `1500` / `4000 uu/s`). Przerywa aktywny unik; wrogowie ignorują gracza w trybie latania. |
 | Przebudowa lochu | **R** | Czyści wrogów, przebudowuje poziom z `.level.json`, ustawia gracza na starcie i spawnuje nowe jednostki. |
 
@@ -42,10 +41,8 @@ Ostatnio użyte urządzenie decyduje o celowaniu: ruch/przycisk gamepada ukrywa 
 |---|---|
 | Ruch (względem kamery) | **Lewy drążek** |
 | Celowanie / obrót | **Prawy drążek** (bez niego bohater patrzy w stronę ruchu) |
-| Atak (przytrzymanie = kolejne cięcia) | **RT** lub **X** |
-| Unik | **RB** lub **B** |
-| Bieg (przytrzymaj) | **LB** |
-| Skok | **A** |
+| Atak (przytrzymanie = kolejne cięcia) | **X** |
+| Unik | **B** |
 | Tryb latania / góra-dół | **Y** / **D-pad ←→** |
 | Zoom kamery | **D-pad ↑↓** |
 | Widok mapy | **Select (Back)** |

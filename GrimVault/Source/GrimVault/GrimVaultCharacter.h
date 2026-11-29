@@ -167,9 +167,7 @@ public:
 	void HandleLevelUp(int32 NewLevel);
 
 	float GetBaseWalkSpeed() const { return BaseWalkSpeed; }
-	float GetBaseRunSpeed() const { return BaseRunSpeed; }
 	float GetEffectiveWalkSpeed() const;
-	float GetEffectiveRunSpeed() const;
 	float GetTotalMoveSpeedPercentBonus() const;
 	float GetTotalMoveSpeedFlatBonus() const;
 	float GetMoveSpeedMultiplier() const;
@@ -205,12 +203,9 @@ private:
 	void Move(const FInputActionValue& Value);
 	void MoveVertical(const FInputActionValue& Value);
 	void Zoom(const FInputActionValue& Value);
-	void StartFast();
-	void StopFast();
 	void ToggleFly();
 	void ToggleOverview();
 	void ReloadLevel();
-	void TryJump();
 
 	void ApplySpeeds();
 	float ComputeEffectiveGroundSpeed(float BaseSpeed) const;
@@ -273,9 +268,6 @@ private:
 
 	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "50.0"))
 	float BaseWalkSpeed = 600.0f;
-
-	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "50.0"))
-	float BaseRunSpeed = 1000.0f;
 
 	/** Ground speed multiplier when moving purely sideways relative to facing (forward & backward stay 1.0). */
 	UPROPERTY(EditAnywhere, Category = "Movement", meta = (ClampMin = "0.25", ClampMax = "1.0"))
@@ -372,8 +364,6 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UInputAction> MoveAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> VerticalAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ZoomAction;
-	UPROPERTY(Transient) TObjectPtr<UInputAction> JumpAction;
-	UPROPERTY(Transient) TObjectPtr<UInputAction> FastAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> FlyAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> OverviewAction;
 	UPROPERTY(Transient) TObjectPtr<UInputAction> ReloadAction;
@@ -409,7 +399,6 @@ private:
 	float WeaponLightTime = 0.0f;
 	FVector QueuedAttackTarget = FVector::ZeroVector;
 	bool bFlying = false;
-	bool bFast = false;
 	bool bOverview = false;
 	float ArmLength = 3000.0f;
 	double LastDamagedTime = -1000.0;

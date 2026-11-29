@@ -140,7 +140,6 @@ void AGrimVaultPlayerController::SetupInputComponent()
 
 	InputContext = NewObject<UInputMappingContext>(this);
 	InputContext->MapKey(PrimaryAttackAction, EKeys::LeftMouseButton);
-	InputContext->MapKey(PrimaryAttackAction, EKeys::Gamepad_RightTrigger);
 	InputContext->MapKey(PrimaryAttackAction, EKeys::Gamepad_FaceButton_Left);
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
@@ -157,6 +156,22 @@ bool AGrimVaultPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
 	// While the console or the character window is open the Slate widget gets the keys; this only opens them.
 	const bool bPressed = Params.Event == IE_Pressed;
+
+	// The last device used decides how the hero aims, whether the cursor shows and which key prompts the GUI draws.
+	if (Params.Key.IsGamepadKey())
+	{
+		// Analog keys report every frame; ignore stick drift.
+		const bool bReal = Params.Key.IsAnalog() ? FMath::Abs(Params.AmountDepressed) > GamepadActivityThreshold : bPressed;
+		if (bReal)
+		{
+			SetUsingGamepad(true);
+		}
+	}
+	else if (Params.Key.IsMouseButton() || Params.Key == EKeys::MouseX || Params.Key == EKeys::MouseY)
+	{
+		SetUsingGamepad(false);
+	}
+
 	if (Params.Key == EKeys::Tilde && bPressed && Console && !IsCharacterWindowOpen())
 	{
 		Console->Toggle();
@@ -178,23 +193,7 @@ bool AGrimVaultPlayerController::InputKey(const FInputKeyEventArgs& Params)
 
 	const bool bHandled = Super::InputKey(Params);
 
-	// The last device used decides how the hero aims, and whether the cursor shows.
-	if (Params.Key.IsGamepadKey())
-	{
-		// Analog keys report every frame; ignore stick drift.
-		const bool bReal = Params.Key.IsAnalog() ? FMath::Abs(Params.AmountDepressed) > GamepadActivityThreshold : Params.Event == IE_Pressed;
-		if (bReal)
-		{
-			SetUsingGamepad(true);
-		}
-	}
-	else if (Params.Key.IsMouseButton() || Params.Key == EKeys::MouseX || Params.Key == EKeys::MouseY)
-	{
-		SetUsingGamepad(false);
-	}
-
 	const bool bDodgeKey = Params.Key == EKeys::RightMouseButton
-		|| Params.Key == EKeys::Gamepad_RightShoulder
 		|| Params.Key == EKeys::Gamepad_FaceButton_Right;
 	if (bDodgeKey && (Params.Event == IE_Pressed || Params.Event == IE_DoubleClick))
 	{
@@ -307,10 +306,9 @@ void AGrimVaultPlayerController::HeroSetMoveSpeedBonus(float PercentBonus)
 		{
 			Hero->SetMoveSpeedPercentBonus(DebugGearSource, PercentBonus);
 		}
-		UE_LOG(LogTemp, Log, TEXT("Hero move speed bonus set to %.1f%% -> Walk: %.1f uu/s, Run: %.1f uu/s (x%.2f)"),
+		UE_LOG(LogTemp, Log, TEXT("Hero move speed bonus set to %.1f%% -> %.1f uu/s (x%.2f)"),
 			Hero->GetTotalMoveSpeedPercentBonus() * 100.0f,
 			Hero->GetEffectiveWalkSpeed(),
-			Hero->GetEffectiveRunSpeed(),
 			Hero->GetMoveSpeedMultiplier());
 	}
 }

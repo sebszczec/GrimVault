@@ -36,7 +36,6 @@
 namespace
 {
 	constexpr float FlySpeed = 1500.0f;
-	constexpr float FastFlySpeed = 4000.0f;
 	constexpr float MinArmLength = 800.0f;
 	constexpr float MaxArmLength = 3000.0f;
 	constexpr float OverviewArmLength = 14000.0f;
@@ -456,11 +455,6 @@ float AGrimVaultCharacter::ComputeEffectiveGroundSpeed(float BaseSpeed) const
 float AGrimVaultCharacter::GetEffectiveWalkSpeed() const
 {
 	return ComputeEffectiveGroundSpeed(BaseWalkSpeed);
-}
-
-float AGrimVaultCharacter::GetEffectiveRunSpeed() const
-{
-	return ComputeEffectiveGroundSpeed(BaseRunSpeed);
 }
 
 float AGrimVaultCharacter::GetTotalMoveSpeedPercentBonus() const
@@ -1242,8 +1236,6 @@ void AGrimVaultCharacter::CreateInput()
 	MoveAction = MakeAction(EInputActionValueType::Axis2D);
 	VerticalAction = MakeAction(EInputActionValueType::Axis1D);
 	ZoomAction = MakeAction(EInputActionValueType::Axis1D);
-	JumpAction = MakeAction(EInputActionValueType::Boolean);
-	FastAction = MakeAction(EInputActionValueType::Boolean);
 	FlyAction = MakeAction(EInputActionValueType::Boolean);
 	OverviewAction = MakeAction(EInputActionValueType::Boolean);
 	ReloadAction = MakeAction(EInputActionValueType::Boolean);
@@ -1281,15 +1273,11 @@ void AGrimVaultCharacter::CreateInput()
 	InputContext->MapKey(ZoomAction, EKeys::MouseWheelAxis);
 	// A held D-pad key fires every frame, so scale it down to a gentle zoom.
 	UInputModifierScalar* DPadZoomScale = NewObject<UInputModifierScalar>(this);
-	DPadZoomScale->Scalar = FVector(0.05);
+	DPadZoomScale->Scalar = FVector(0.1);
 	InputContext->MapKey(ZoomAction, EKeys::Gamepad_DPad_Up).Modifiers.Add(DPadZoomScale);
 	UInputModifierScalar* DPadZoomOutScale = NewObject<UInputModifierScalar>(this);
-	DPadZoomOutScale->Scalar = FVector(-0.05);
+	DPadZoomOutScale->Scalar = FVector(-0.1);
 	InputContext->MapKey(ZoomAction, EKeys::Gamepad_DPad_Down).Modifiers.Add(DPadZoomOutScale);
-	InputContext->MapKey(JumpAction, EKeys::SpaceBar);
-	InputContext->MapKey(JumpAction, EKeys::Gamepad_FaceButton_Bottom);
-	InputContext->MapKey(FastAction, EKeys::LeftShift);
-	InputContext->MapKey(FastAction, EKeys::Gamepad_LeftShoulder);
 	InputContext->MapKey(FlyAction, EKeys::F);
 	InputContext->MapKey(FlyAction, EKeys::Gamepad_FaceButton_Top);
 	InputContext->MapKey(OverviewAction, EKeys::M);
@@ -1306,21 +1294,9 @@ void AGrimVaultCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInput
 	Input->BindAction(MoveAction, ETriggerEvent::Triggered, this, &AGrimVaultCharacter::Move);
 	Input->BindAction(VerticalAction, ETriggerEvent::Triggered, this, &AGrimVaultCharacter::MoveVertical);
 	Input->BindAction(ZoomAction, ETriggerEvent::Triggered, this, &AGrimVaultCharacter::Zoom);
-	Input->BindAction(JumpAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::TryJump);
-	Input->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
-	Input->BindAction(FastAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::StartFast);
-	Input->BindAction(FastAction, ETriggerEvent::Completed, this, &AGrimVaultCharacter::StopFast);
 	Input->BindAction(FlyAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::ToggleFly);
 	Input->BindAction(OverviewAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::ToggleOverview);
 	Input->BindAction(ReloadAction, ETriggerEvent::Started, this, &AGrimVaultCharacter::ReloadLevel);
-}
-
-void AGrimVaultCharacter::TryJump()
-{
-	if (IsAlive() && !bAttacking && !bDodging && !bFlying)
-	{
-		Jump();
-	}
 }
 
 void AGrimVaultCharacter::Move(const FInputActionValue& Value)
@@ -1351,18 +1327,6 @@ void AGrimVaultCharacter::Zoom(const FInputActionValue& Value)
 		ArmLength = FMath::Clamp(ArmLength - Value.Get<float>() * 150.0f, MinArmLength, MaxArmLength);
 		ApplyCamera();
 	}
-}
-
-void AGrimVaultCharacter::StartFast()
-{
-	bFast = true;
-	ApplySpeeds();
-}
-
-void AGrimVaultCharacter::StopFast()
-{
-	bFast = false;
-	ApplySpeeds();
 }
 
 void AGrimVaultCharacter::ToggleFly()
@@ -1420,7 +1384,7 @@ void AGrimVaultCharacter::ApplySpeeds()
 	{
 		return;
 	}
-	const float BaseGroundSpeed = bFast ? BaseRunSpeed : BaseWalkSpeed;
+	const float BaseGroundSpeed = BaseWalkSpeed;
 	const float EffectiveGroundSpeed = ComputeEffectiveGroundSpeed(BaseGroundSpeed);
 	Movement->MaxWalkSpeed = EffectiveGroundSpeed * CurrentDirectionalSpeedMultiplier;
 	if (!bDodging)
@@ -1429,7 +1393,7 @@ void AGrimVaultCharacter::ApplySpeeds()
 		Movement->MaxAcceleration = BaseMaxAcceleration * AccelScale;
 		Movement->BrakingDecelerationWalking = BaseBrakingDeceleration * AccelScale;
 	}
-	Movement->MaxFlySpeed = bFast ? FastFlySpeed : FlySpeed;
+	Movement->MaxFlySpeed = FlySpeed;
 }
 
 void AGrimVaultCharacter::ApplyCamera()

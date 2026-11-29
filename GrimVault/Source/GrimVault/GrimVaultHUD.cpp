@@ -17,6 +17,7 @@
 #include "GrimVaultEnemy.h"
 #include "GrimVaultEnemyAIComponent.h"
 #include "GrimVaultPit.h"
+#include "GrimVaultPlayerController.h"
 #include "GrimVaultStatsComponent.h"
 #include "GrimVaultStairs.h"
 #include "GrimVaultTorch.h"
@@ -453,6 +454,8 @@ void AGrimVaultHUD::DrawActionBar(float Scale)
 	// 5. Five empty skill slots with key labels "1".."5"
 	UFont* SlotFont = GEngine ? GEngine->GetSmallFont() : nullptr;
 	const float KeyScale = FMath::Max(0.85f, L.Scale * 0.95f);
+	const AGrimVaultPlayerController* GrimController = Cast<AGrimVaultPlayerController>(GetOwningPlayerController());
+	const bool bGamepad = GrimController && GrimController->IsUsingGamepad();
 	for (int32 Index = 0; Index < SkillSlotCount; ++Index)
 	{
 		const FVector2D SlotPos(L.SlotsOrigin.X + Index * (L.SlotSize + L.SlotGap), L.SlotsOrigin.Y);
@@ -461,7 +464,8 @@ void AGrimVaultHUD::DrawActionBar(float Scale)
 
 		if (SlotFont)
 		{
-			const FText KeyText = FText::AsNumber(Index + 1);
+			static const TCHAR* const PadLabels[SkillSlotCount] = { TEXT("A"), TEXT("LB"), TEXT("LT"), TEXT("RB"), TEXT("RT") };
+			const FText KeyText = bGamepad ? FText::FromString(PadLabels[Index]) : FText::AsNumber(Index + 1);
 			const FVector2D KeyPos(SlotPos.X + 6.0f * L.Scale, SlotPos.Y + 4.0f * L.Scale);
 			FCanvasTextItem KeyLabel(
 				KeyPos,
@@ -480,10 +484,11 @@ void AGrimVaultHUD::DrawActionBar(float Scale)
 	const float DodgeCdDur = Hero ? Hero->GetDodgeCooldownDuration() : 0.0f;
 	const float DodgeCdFrac = (Hero && DodgeCdDur > 0.0f) ? (Hero->GetDodgeCooldownRemaining() / DodgeCdDur) : 0.0f;
 
+	// Xbox prompts while the gamepad is in use: attack is X, roll is B.
 	DrawMouseSlot(L.LeftMouseSlotPos, L.MouseSlotSize, L.Scale, SkillSwordAttackTex,
-		TEXT("ATK"), TEXT("LMB"), bAttacking, 0.0f);
+		TEXT("ATK"), bGamepad ? TEXT("X") : TEXT("LMB"), bAttacking, 0.0f);
 	DrawMouseSlot(L.RightMouseSlotPos, L.MouseSlotSize, L.Scale, SkillRollDodgeTex,
-		TEXT("ROLL"), TEXT("RMB"), bDodging, DodgeCdFrac);
+		TEXT("ROLL"), bGamepad ? TEXT("B") : TEXT("RMB"), bDodging, DodgeCdFrac);
 }
 
 void AGrimVaultHUD::DrawExperienceBar(float Scale)

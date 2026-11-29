@@ -54,7 +54,7 @@ private:
 	void RebuildContent();
 	TSharedRef<SWidget> BuildSheet();
 	TSharedRef<SWidget> BuildEquipment();
-	TSharedRef<SWidget> MakeTabButton(const FString& Label, EGrimVaultCharacterTab ForTab, int32 Key);
+	TSharedRef<SWidget> MakeTabButton(const TAttribute<FText>& Label,EGrimVaultCharacterTab ForTab, int32 Key);
 	TSharedRef<SWidget> MakeItemButton(int32 Key, const FString& Title, const FString& Subtitle, const FString& Tooltip, float Width, float Height, FOnClicked OnClicked);
 	TSharedRef<SWidget> MakeAttributeRow(const FString& Label, EGrimVaultStat Stat, int32 Key);
 	void FocusKey(int32 Key);

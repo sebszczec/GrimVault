@@ -5,6 +5,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GrimVaultCharacter.h"
 #include "GrimVaultInventoryComponent.h"
+#include "GrimVaultPlayerController.h"
 #include "GrimVaultStatsComponent.h"
 #include "SGrimVaultStatsPanel.h"
 #include "Styling/AppStyle.h"
@@ -46,6 +47,15 @@ void SGrimVaultCharacterWindow::Construct(const FArguments& InArgs)
 	OnClose = InArgs._OnClose;
 	OnOpenConsole = InArgs._OnOpenConsole;
 
+	// Key prompts follow the last input device the player used.
+	const TWeakObjectPtr<AGrimVaultCharacter> WeakOwner = Hero;
+	const auto IsPad = [WeakOwner]()
+	{
+		const AGrimVaultCharacter* Owner = WeakOwner.Get();
+		const AGrimVaultPlayerController* Controller = Owner ? Cast<AGrimVaultPlayerController>(Owner->GetController()) : nullptr;
+		return Controller && Controller->IsUsingGamepad();
+	};
+
 	ChildSlot
 	[
 		SNew(SBorder)
@@ -73,16 +83,27 @@ void SGrimVaultCharacterWindow::Construct(const FArguments& InArgs)
 							SNew(SHorizontalBox)
 							+ SHorizontalBox::Slot().AutoWidth().Padding(0.0f, 0.0f, 8.0f, 0.0f)
 							[
-								MakeTabButton(TEXT("Character  [C]"), EGrimVaultCharacterTab::Sheet, TabKeyBase)
+								MakeTabButton(TAttribute<FText>::CreateLambda([IsPad]()
+								{
+									return FText::FromString(IsPad() ? TEXT("Character  [LB]") : TEXT("Character  [C]"));
+								}), EGrimVaultCharacterTab::Sheet, TabKeyBase)
 							]
 							+ SHorizontalBox::Slot().AutoWidth()
 							[
-								MakeTabButton(TEXT("Equipment  [I]"), EGrimVaultCharacterTab::Equipment, TabKeyBase + 1)
+								MakeTabButton(TAttribute<FText>::CreateLambda([IsPad]()
+								{
+									return FText::FromString(IsPad() ? TEXT("Equipment  [RB]") : TEXT("Equipment  [I]"));
+								}), EGrimVaultCharacterTab::Equipment, TabKeyBase + 1)
 							]
 							+ SHorizontalBox::Slot().FillWidth(1.0f).VAlign(VAlign_Center).HAlign(HAlign_Right)
 							[
 								SNew(STextBlock)
-								.Text(FText::FromString(TEXT("Esc / B close   LB / RB switch tab   A select")))
+								.Text_Lambda([IsPad]()
+								{
+									return FText::FromString(IsPad()
+										? TEXT("B close   LB / RB switch tab   A select")
+										: TEXT("Esc close   C / I switch tab   Click select"));
+								})
 								.ColorAndOpacity(FSlateColor(DimColor))
 							]
 						]
@@ -432,7 +453,7 @@ TSharedRef<SWidget> SGrimVaultCharacterWindow::MakeItemButton(int32 Key, const F
 	return Result;
 }
 
-TSharedRef<SWidget> SGrimVaultCharacterWindow::MakeTabButton(const FString& Label, EGrimVaultCharacterTab ForTab, int32 Key)
+TSharedRef<SWidget> SGrimVaultCharacterWindow::MakeTabButton(const TAttribute<FText>& Label, EGrimVaultCharacterTab ForTab, int32 Key)
 {
 	TSharedPtr<SButton> Button;
 	TSharedRef<SWidget> Result = SAssignNew(Button, SButton)
@@ -446,7 +467,7 @@ TSharedRef<SWidget> SGrimVaultCharacterWindow::MakeTabButton(const FString& Labe
 			return FReply::Handled();
 		})
 		[
-			SNew(STextBlock).Text(FText::FromString(Label)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
+			SNew(STextBlock).Text(Label).Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
 		];
 
 	Buttons.Add(Key, Button);
