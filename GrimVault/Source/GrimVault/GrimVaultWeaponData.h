@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataAsset.h"
+#include "GrimVaultStatsComponent.h"
 #include "GrimVaultWeaponData.generated.h"
 
 class UAnimSequenceBase;
@@ -41,6 +42,10 @@ public:
 	/** Additive movement speed percentage bonus while equipped (e.g. 0.10 = +10% move speed). */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
 	float MoveSpeedBonusPercent = 0.0f;
+
+	/** Affixes the hero gets while this weapon is held (crit, attack speed, attributes...), applied as the "Weapon" stat source. */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Weapon")
+	TArray<FGrimVaultStatModifier> Modifiers;
 
 	/**
 	 * Played at the centre of the mesh for as long as a swing lasts (DA_Sword_01: lightning and sparks,

@@ -205,7 +205,7 @@ void AGrimVaultLavaPool::ApplyPoolDamage()
 		return;
 	}
 
-	if (Hero->ApplyDamage(DamagePerTick, InstigatorActor.Get() ? InstigatorActor.Get() : this))
+	if (Hero->ApplyDamage(DamagePerTick, InstigatorActor.Get() ? InstigatorActor.Get() : this, EGrimVaultDamageType::Fire))
 	{
 		GLastLavaPoolDamageWorld = World;
 		GLastLavaPoolDamageTime = Now;

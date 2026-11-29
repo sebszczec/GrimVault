@@ -67,9 +67,32 @@ Animacja ruchu przy celowaniu prawą gałką (`AGrimVaultCharacter::IsGamepadAim
   - Nazwane sloty w `AGrimVaultCharacter`: `SetMoveSpeedModifier(SourceId, FGrimVaultMovementSpeedModifier)`, `SetMoveSpeedPercentBonus(SourceId, PercentBonus)`, `RemoveMoveSpeedModifier(SourceId)`, `ClearMoveSpeedModifiers()` (oraz odczyty `GetEffectiveWalkSpeed()`, `GetEffectiveRunSpeed()`, `GetMoveSpeedMultiplier()`).
   - `EquipWeapon()` automatycznie nakłada/usuwa slot `"Weapon"` z `UGrimVaultWeaponData::MoveSpeedBonusPercent`.
 
+### Atrybuty i statystyki pochodne (`UGrimVaultStatsComponent`)
+Wszystkie wzory są w jednym miejscu: `GrimVaultStatsComponent.cpp`. Bohater ma 4 atrybuty (**STR, DEX, MAG, VIT**, start `10`), poziom `1–50` i `+5` punktów na poziom (`AllocatePoint`). Bonusy liczone są od punktów ponad start, `P = atrybut − 10`, więc poziom 1 bez sprzętu daje dawny balans (25 dmg, 100 HP, 100 many). Sprzęt dodaje modyfikatory `FGrimVaultStatModifier` (`Flat`, `Pct`, `More`) w nazwanych źródłach (`SetModifiers("Weapon", …)`), a stat końcowy to `(Base + ΣFlat) × (1 + ΣPct) × Π(1 + More)`. `UGrimVaultWeaponData::Modifiers` jest nakładane jako źródło `"Weapon"` przez `EquipWeapon()`.
+
+| Statystyka | Wzór bazowy | Poziom 1 |
+|---|---|---|
+| Życie | `40 + 6·VIT + 4·(Level−1)` | 100 |
+| Regeneracja życia (po 5 s bez obrażeń) | `0.5 + 0.05·P_VIT` /s | 0.5 |
+| Mana | `40 + 6·MAG + 2·(Level−1)` | 100 |
+| Regeneracja many | `1 + 0.2·P_MAG` /s | 1.0 |
+| Moc czarów | `1 + 0.02·P_MAG` | ×1.0 |
+| Mnożnik obrażeń | `1 + 0.02·P_STR` | ×1.0 |
+| Szansa na crita | `5% + 0.25%·P_DEX`, cap 75% | 5% |
+| Mnożnik crita | `1.5 + 0.005·P_STR`, cap ×4 | ×1.5 |
+| Szybkość ataku | `(1 + 0.01·P_DEX)(1 + ΣPct)`, `[0.5, 2.5]`, mnoży `AttackPlayRate` broni | ×1.0 |
+| Prędkość ruchu | `+0.2%·P_DEX` jako slot `"Attributes"` w `MoveSpeedModifiers` | 0% |
+| Cooldown uniku | `×(1 − min(0.30, 0.2%·P_DEX))` | ×1.0 |
+| Armor | `ΣGear·(1+ΣPct) + P_VIT` | 0 |
+| Odporność na ogień | `ΣGear + 0.3%·P_VIT`, cap 75% | 0% |
+
+- **Obrona:** `Reduction = Armor / (Armor + 50 + 15·EnemyLevel)` (cap 75%), `Taken = max(1, Raw·(1 − Reduction))`. Obrażenia `Fire` (kałuże lawy, wymioty golema) omijają Armor i podlegają tylko odporności na ogień. `EnemyLevel` to pole `AGrimVaultEnemy` (domyślnie 1).
+- **Komendy:** `HeroSetStat <STR|DEX|MAG|VIT> <n>`, `HeroSetLevel <n>`, `HeroPrintStats`. Test wzorów: automation test `GrimVault.Stats.Formulas`.
+
 ### Obrażenia (`Damage`) i detekcja trafień mieczem
-- **Łączne obrażenia ciosu (`GetDamage()`):**
-  $$\text{Damage} = \text{BaseDamage} + \text{CurrentWeapon->Damage}$$
+- **Obrażenia ciosu (`GetDamage()` / `RollHitDamage()`):**
+  $$\text{Hit} = (\text{BaseDamage} + \text{Weapon.Damage} + \Sigma\text{Flat}) \times (1 + 0.02\,P_{STR} + \Sigma\text{Pct}) \times \Pi(1+\text{More}) \times (\text{crit}\ ?\ \text{CritMultiplier} : 1)$$
+  - Crit jest rzucany osobno dla każdego trafionego wroga.
   - Domyślnie `BaseDamage = 15.0f` oraz `UGrimVaultWeaponData::Damage = 10.0f` → **`25.0f` obrażeń na zamach** (4 ciosy zabijają FireGolema o `Life = 100`).
 - **Parametry trafienia wręcz (`AGrimVaultCharacter`):**
   - `AttackReach = 340.0f` uu (zasięg środek–środek; uwzględnia też większe kapsuły wrogów ponad bazowe `84 uu`),

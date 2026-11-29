@@ -334,7 +334,7 @@ void AGrimVaultFireGolem::ApplyLavaStreamDamage(float EffectiveReach)
 		return;
 	}
 
-	Hero->ApplyDamage(VomitDamagePerTick, this);
+	Hero->ApplyDamage(VomitDamagePerTick, this, EGrimVaultDamageType::Fire);
 }
 
 bool AGrimVaultFireGolem::TrySpawnLavaTrailSegment()

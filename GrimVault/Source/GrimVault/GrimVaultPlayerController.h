@@ -40,6 +40,17 @@ public:
 	UFUNCTION(Exec)
 	void HeroSetMoveSpeedBonus(float PercentBonus);
 
+	/** HeroSetStat STR|DEX|MAG|VIT <value>: sets the base attribute (debug). */
+	UFUNCTION(Exec)
+	void HeroSetStat(const FString& Name, float Value);
+
+	UFUNCTION(Exec)
+	void HeroSetLevel(int32 Level);
+
+	/** Logs every derived stat and prints it on screen. */
+	UFUNCTION(Exec)
+	void HeroPrintStats();
+
 	/** Debug console helpers for testing shared enemy AI and animations. */
 	UFUNCTION(Exec)
 	void ToggleEnemyAIDebug();

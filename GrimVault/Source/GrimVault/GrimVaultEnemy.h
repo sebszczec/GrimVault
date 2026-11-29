@@ -44,6 +44,8 @@ public:
 	float GetMaxHealth() const { return MaxHealth; }
 	float GetHealthPercent() const { return MaxHealth > 0.0f ? FMath::Clamp(Health / MaxHealth, 0.0f, 1.0f) : 0.0f; }
 	const FText& GetDisplayName() const { return DisplayName; }
+	/** Scales the hero's Armor reduction: Armor / (Armor + 50 + 15 * EnemyLevel). */
+	int32 GetEnemyLevel() const { return EnemyLevel; }
 	double GetLastDamagedTime() const { return LastDamagedTime; }
 	float GetWalkSpeed() const { return WalkSpeed; }
 	float GetChaseSpeed() const { return ChaseSpeed; }
@@ -66,6 +68,9 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "Enemy")
 	FText DisplayName = FText::FromString(TEXT("Enemy"));
+
+	UPROPERTY(EditAnywhere, Category = "Enemy", meta = (ClampMin = "1"))
+	int32 EnemyLevel = 1;
 
 	UPROPERTY(EditAnywhere, Category = "Enemy", meta = (ClampMin = "1.0"))
 	float MaxHealth = 100.0f;

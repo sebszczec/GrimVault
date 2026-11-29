@@ -4,6 +4,7 @@
 
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Engine/Engine.h"
 #include "Engine/LocalPlayer.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -194,6 +195,49 @@ void AGrimVaultPlayerController::HeroSetMoveSpeedBonus(float PercentBonus)
 			Hero->GetEffectiveWalkSpeed(),
 			Hero->GetEffectiveRunSpeed(),
 			Hero->GetMoveSpeedMultiplier());
+	}
+}
+
+void AGrimVaultPlayerController::HeroSetStat(const FString& Name, float Value)
+{
+	AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn());
+	if (!Hero)
+	{
+		return;
+	}
+	EGrimVaultStat Stat;
+	if (Name.Equals(TEXT("STR"), ESearchCase::IgnoreCase)) { Stat = EGrimVaultStat::Strength; }
+	else if (Name.Equals(TEXT("DEX"), ESearchCase::IgnoreCase)) { Stat = EGrimVaultStat::Dexterity; }
+	else if (Name.Equals(TEXT("MAG"), ESearchCase::IgnoreCase)) { Stat = EGrimVaultStat::Magic; }
+	else if (Name.Equals(TEXT("VIT"), ESearchCase::IgnoreCase)) { Stat = EGrimVaultStat::Vitality; }
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("HeroSetStat: unknown stat '%s' (use STR, DEX, MAG or VIT)"), *Name);
+		return;
+	}
+	Hero->GetStats()->SetBaseAttribute(Stat, Value);
+	HeroPrintStats();
+}
+
+void AGrimVaultPlayerController::HeroSetLevel(int32 Level)
+{
+	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
+	{
+		Hero->GetStats()->SetLevel(Level);
+		HeroPrintStats();
+	}
+}
+
+void AGrimVaultPlayerController::HeroPrintStats()
+{
+	if (const AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
+	{
+		const FString Text = Hero->GetStats()->DescribeStats(Hero->GetBaseDamage() + Hero->GetWeaponDamage());
+		UE_LOG(LogTemp, Log, TEXT("Hero stats:\n%s"), *Text);
+		if (GEngine)
+		{
+			GEngine->AddOnScreenDebugMessage(-1, 8.0f, FColor::Yellow, Text);
+		}
 	}
 }
 

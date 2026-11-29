@@ -72,6 +72,8 @@ namespace
 
 	const FName WeaponSocket(TEXT("weapon_r"));
 	const FName WeaponMoveSpeedSource(TEXT("Weapon"));
+	const FName AttributeMoveSpeedSource(TEXT("Attributes"));
+	const FName WeaponStatsSource(TEXT("Weapon"));
 	const TCHAR* WeaponAssets[] = {
 		TEXT("/Game/Characters/Weapons/DA_Sword_01.DA_Sword_01"),
 		TEXT("/Game/Characters/Weapons/DA_Sword_02.DA_Sword_02"),
@@ -99,6 +101,8 @@ FRotator AGrimVaultCharacter::GetPlayCameraRotation()
 
 AGrimVaultCharacter::AGrimVaultCharacter()
 {
+	Stats = CreateDefaultSubobject<UGrimVaultStatsComponent>(TEXT("Stats"));
+
 	GetCapsuleComponent()->InitCapsuleSize(PlayerCapsuleRadius, PlayerCapsuleHalfHeight);
 
 	bUseControllerRotationYaw = false;
@@ -209,6 +213,8 @@ void AGrimVaultCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
+	Stats->OnStatsChanged.AddUObject(this, &AGrimVaultCharacter::RefreshStats);
+	RefreshStats();
 	Health = MaxHealth;
 	Mana = MaxMana;
 	if (UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance())
@@ -239,12 +245,26 @@ void AGrimVaultCharacter::ModifyMana(float Delta)
 	SetMana(Mana + Delta);
 }
 
-bool AGrimVaultCharacter::ApplyDamage(float Amount, AActor* InstigatorActor)
+void AGrimVaultCharacter::RefreshStats()
+{
+	const float HealthFraction = MaxHealth > 0.0f ? Health / MaxHealth : 1.0f;
+	const float ManaFraction = MaxMana > 0.0f ? Mana / MaxMana : 1.0f;
+	MaxHealth = Stats->GetMaxLife();
+	MaxMana = Stats->GetMaxMana();
+	Health = FMath::Clamp(HealthFraction * MaxHealth, 0.0f, MaxHealth);
+	Mana = FMath::Clamp(ManaFraction * MaxMana, 0.0f, MaxMana);
+	SetMoveSpeedPercentBonus(AttributeMoveSpeedSource, Stats->GetMoveSpeedBonus());
+}
+
+bool AGrimVaultCharacter::ApplyDamage(float Amount, AActor* InstigatorActor, EGrimVaultDamageType DamageType)
 {
 	if (!IsAlive() || bFlying || Amount <= 0.0f || IsDodgeInvulnerable())
 	{
 		return false;
 	}
+
+	const AGrimVaultEnemy* Attacker = Cast<AGrimVaultEnemy>(InstigatorActor);
+	Amount = Stats->ComputeDamageTaken(Amount, DamageType, Attacker ? Attacker->GetEnemyLevel() : 1);
 
 	Health = FMath::Max(0.0f, Health - Amount);
 	if (const UWorld* World = GetWorld())
@@ -337,9 +357,20 @@ void AGrimVaultCharacter::Revive()
 	ApplySpeeds();
 }
 
+float AGrimVaultCharacter::GetWeaponDamage() const
+{
+	return CurrentWeapon ? CurrentWeapon->Damage : 0.0f;
+}
+
 float AGrimVaultCharacter::GetDamage() const
 {
-	return BaseDamage + (CurrentWeapon ? CurrentWeapon->Damage : 0.0f);
+	return Stats->ComputeHitDamage(BaseDamage + GetWeaponDamage());
+}
+
+float AGrimVaultCharacter::RollHitDamage(bool& bOutCrit) const
+{
+	bOutCrit = Stats->RollCrit();
+	return GetDamage() * (bOutCrit ? Stats->GetCritMultiplier() : 1.0f);
 }
 
 void AGrimVaultCharacter::SetBaseDamage(float NewBaseDamage)
@@ -443,6 +474,7 @@ void AGrimVaultCharacter::EquipWeapon(int32 Index)
 		return;
 	}
 	CurrentWeapon = Weapons[Index];
+	Stats->SetModifiers(WeaponStatsSource, CurrentWeapon->Modifiers);
 	Weapon->SetStaticMesh(CurrentWeapon->Mesh);
 	CreateWeaponEffects();
 	WeaponLight->SetLightColor(CurrentWeapon->AttackLightColor);
@@ -511,6 +543,16 @@ void AGrimVaultCharacter::SetAttackEffects(bool bOn)
 void AGrimVaultCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+
+	if (IsAlive() && !bFlying)
+	{
+		const UWorld* World = GetWorld();
+		if (World && World->GetTimeSeconds() - LastDamagedTime >= LifeRegenDelay)
+		{
+			ModifyHealth(Stats->GetLifeRegen() * DeltaSeconds);
+		}
+		ModifyMana(Stats->GetManaRegen() * DeltaSeconds);
+	}
 
 	UAnimInstance* AnimInstance = GetMesh()->GetAnimInstance();
 	if (!bDodging && bDodgeQueued && !bFlying && IsAlive())
@@ -679,7 +721,7 @@ void AGrimVaultCharacter::Attack(const FVector& Target)
 	}
 
 	AttackMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
-		Anim, FAnimSlotGroup::DefaultSlotName, 0.1f, 0.2f, CurrentWeapon->AttackPlayRate);
+		Anim, FAnimSlotGroup::DefaultSlotName, 0.1f, 0.2f, CurrentWeapon->AttackPlayRate * Stats->GetAttackSpeed());
 	bAttacking = AttackMontage != nullptr;
 	bAttackHitApplied = false;
 	if (bAttacking)
@@ -803,7 +845,7 @@ void AGrimVaultCharacter::FinishDodge(bool bApplyCooldown)
 	{
 		if (const UWorld* World = GetWorld())
 		{
-			NextDodgeAllowedTime = World->GetTimeSeconds() + DodgeCooldown;
+			NextDodgeAllowedTime = World->GetTimeSeconds() + GetDodgeCooldownDuration();
 		}
 	}
 }
@@ -1049,9 +1091,11 @@ void AGrimVaultCharacter::PerformAttackHit()
 			continue;
 		}
 
-		Enemy->ApplyDamage(Damage, this);
-		UE_LOG(LogTemp, Log, TEXT("Hero hit %s for %.1f damage (Life: %.1f / %.1f)"),
-			*Enemy->GetDisplayName().ToString(), Damage, Enemy->GetHealth(), Enemy->GetMaxHealth());
+		bool bCrit = false;
+		const float HitDamage = RollHitDamage(bCrit);
+		Enemy->ApplyDamage(HitDamage, this);
+		UE_LOG(LogTemp, Log, TEXT("Hero hit %s for %.1f damage%s (Life: %.1f / %.1f)"),
+			*Enemy->GetDisplayName().ToString(), HitDamage, bCrit ? TEXT(" (CRIT)") : TEXT(""), Enemy->GetHealth(), Enemy->GetMaxHealth());
 	}
 }
 

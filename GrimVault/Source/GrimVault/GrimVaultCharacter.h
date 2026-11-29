@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "GrimVaultStatsComponent.h"
 #include "GrimVaultCharacter.generated.h"
 
 class UAnimMontage;
@@ -112,7 +113,7 @@ public:
 	float GetDodgeCooldownRemaining() const;
 
 	/** Total cooldown duration for Roll Dodge in seconds. */
-	float GetDodgeCooldownDuration() const { return DodgeCooldown; }
+	float GetDodgeCooldownDuration() const { return DodgeCooldown * Stats->GetDodgeCooldownFactor(); }
 
 	bool IsFlying() const { return bFlying; }
 	bool IsAlive() const { return Health > 0.0f; }
@@ -133,8 +134,11 @@ public:
 	void ModifyHealth(float Delta);
 	void ModifyMana(float Delta);
 
-	/** Applies damage unless dead, flying, or inside Roll Dodge i-frames; triggers Die() at 0 HP. */
-	bool ApplyDamage(float Amount, AActor* InstigatorActor = nullptr);
+	/**
+	 * Applies damage unless dead, flying, or inside Roll Dodge i-frames; triggers Die() at 0 HP. Amount is reduced
+	 * by Armor (Physical, scaled by the attacker's EnemyLevel) or FireResist (Fire) before it is applied.
+	 */
+	bool ApplyDamage(float Amount, AActor* InstigatorActor = nullptr, EGrimVaultDamageType DamageType = EGrimVaultDamageType::Physical);
 	/** Cancels active actions, stops movement, and plays A_Warlord_Dying_Backwards. */
 	void Die();
 	/** Restores full Health/Mana and exits the dead state (e.g. on dungeon rebuild with R). */
@@ -142,9 +146,17 @@ public:
 	double GetLastDamagedTime() const { return LastDamagedTime; }
 
 	float GetBaseDamage() const { return BaseDamage; }
+	float GetWeaponDamage() const;
+	/** Damage of a hit before crit: BaseDamage + weapon, scaled by the stats. */
 	float GetDamage() const;
+	/** GetDamage() with the crit roll applied; bOutCrit tells whether it crit. */
+	float RollHitDamage(bool& bOutCrit) const;
 	void SetBaseDamage(float NewBaseDamage);
 	float GetAttackReach() const { return AttackReach; }
+
+	UGrimVaultStatsComponent* GetStats() const { return Stats; }
+	/** Re-reads MaxHealth, MaxMana, the movement speed bonus and the weapon's modifiers from the stats; keeps the Health/Mana proportions. */
+	void RefreshStats();
 
 	float GetBaseWalkSpeed() const { return BaseWalkSpeed; }
 	float GetBaseRunSpeed() const { return BaseRunSpeed; }
@@ -222,13 +234,17 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Weapon")
 	TArray<TObjectPtr<UGrimVaultWeaponData>> Weapons;
 
-	UPROPERTY(EditAnywhere, Category = "Stats", meta = (ClampMin = "1.0"))
+	UPROPERTY(VisibleAnywhere, Category = "Stats")
+	TObjectPtr<UGrimVaultStatsComponent> Stats;
+
+	/** Cached from Stats by RefreshStats(). */
+	UPROPERTY(VisibleAnywhere, Category = "Stats")
 	float MaxHealth = 100.0f;
 
 	UPROPERTY(VisibleAnywhere, Category = "Stats")
 	float Health = 100.0f;
 
-	UPROPERTY(EditAnywhere, Category = "Stats", meta = (ClampMin = "1.0"))
+	UPROPERTY(VisibleAnywhere, Category = "Stats")
 	float MaxMana = 100.0f;
 
 	UPROPERTY(VisibleAnywhere, Category = "Stats")
@@ -358,4 +374,6 @@ private:
 	bool bOverview = false;
 	float ArmLength = 3000.0f;
 	double LastDamagedTime = -1000.0;
+	/** Seconds without damage before life starts to regenerate. */
+	static constexpr double LifeRegenDelay = 5.0;
 };
