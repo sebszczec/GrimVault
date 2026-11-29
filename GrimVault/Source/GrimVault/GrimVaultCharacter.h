@@ -202,6 +202,10 @@ private:
 	UPROPERTY(VisibleAnywhere, Category = "Body")
 	TObjectPtr<UPointLightComponent> RimLight;
 
+	/** Subtle short-range aura on lighting channel 0 so unlit corridors remain readable right around the hero. */
+	UPROPERTY(VisibleAnywhere, Category = "Body")
+	TObjectPtr<UPointLightComponent> AmbientAuraLight;
+
 	/** The held weapon's mesh, in the body's "weapon_r" socket. */
 	UPROPERTY(VisibleAnywhere, Category = "Body")
 	TObjectPtr<UStaticMeshComponent> Weapon;

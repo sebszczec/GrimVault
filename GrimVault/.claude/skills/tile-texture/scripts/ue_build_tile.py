@@ -15,6 +15,8 @@ Both masters map textures by world position (tiles are boxes of different sizes)
 the pixel normal in world space, so normal maps light correctly whatever the mesh tangents are.
 """
 import argparse
+import os
+import stat
 import sys
 
 import unreal
@@ -30,6 +32,7 @@ parser.add_argument("--rebuild", action="store_true")
 parser.add_argument("--tint", help="overall Color tint")
 parser.add_argument("--face-tint", help="wall only: FaceTint")
 parser.add_argument("--top-tint", help="wall only: TopTint")
+parser.add_argument("--height-ratio", type=float, help="floor only: HeightRatio scalar")
 args = parser.parse_args(sys.argv[1:])
 
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
@@ -55,6 +58,21 @@ MAPS = {
     "AO": (False, GRAY, "AOMap", LINEAR_GRAY),
     "H": (False, GRAY, "HeightMap", LINEAR_GRAY),
 }
+
+
+def make_writable(folder):
+    if not os.path.isdir(folder):
+        return
+    for name in os.listdir(folder):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
+
+
+content_tile = os.path.join(unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()),
+                            "Dungeon", args.theme, args.tile)
+make_writable(os.path.join(content_tile, "Textures"))
+make_writable(os.path.join(content_tile, "Materials"))
 
 
 def file_name(part, suffix):
@@ -152,6 +170,10 @@ def finish(mat, base_color, normal_ws, roughness, ao):
     # DungeonLevelActor renders tiles as instanced static meshes; without this the game
     # silently falls back to the grey checker default material.
     mat.set_editor_property("used_with_instanced_static_meshes", True)
+    try:
+        mat.set_editor_property("used_with_nanite", True)
+    except Exception:
+        pass
     lib.recompile_material(mat)
     eal.save_loaded_asset(mat)
 
@@ -180,7 +202,7 @@ def build_floor_master():
         "/Engine/Functions/Engine_MaterialFunctions01/Texturing/ParallaxOcclusionMapping"))
     for src, pin in [
         (height, "Heightmap Texture"),
-        (scalar(mat, "HeightRatio", 0.04, -1650, 700), "Height Ratio"),
+        (scalar(mat, "HeightRatio", 0.055, -1650, 700), "Height Ratio"),
         (scalar(mat, "MinSteps", 8.0, -1650, 800), "Min Steps"),
         (scalar(mat, "MaxSteps", 32.0, -1650, 900), "Max Steps"),
         (uv, "UVs"),
@@ -194,8 +216,48 @@ def build_floor_master():
     # Texture u = +X, image-up = -Y, out of surface = +Z.
     normal_ws = custom(mat, "FloorNormalWS", "return normalize(float3(T.x, -T.y, T.z));",
                        [("T", s["N"], "RGB")], FLOAT3, -500, 0)
+
+    macro_var = custom(mat, "FloorMacroVar", "\n".join([
+        "float2 q = P.xy / Scale;",
+        "float2 i = floor(q), f = frac(q);",
+        "float2 u = f * f * (3.0 - 2.0 * f);",
+        "#define H(c) frac(sin(dot(c, float2(127.1, 311.7))) * 43758.5453)",
+        "float n1 = lerp(lerp(H(i), H(i + float2(1, 0)), u.x), lerp(H(i + float2(0, 1)), H(i + 1), u.x), u.y);",
+        "q = q * 2.3 + float2(5.1, -2.7);",
+        "i = floor(q); f = frac(q); u = f * f * (3.0 - 2.0 * f);",
+        "float n2 = lerp(lerp(H(i), H(i + float2(1, 0)), u.x), lerp(H(i + float2(0, 1)), H(i + 1), u.x), u.y);",
+        "#undef H",
+        "return n1 * 0.65 + n2 * 0.35;",
+    ]), [("P", world, ""), ("Scale", scalar(mat, "MacroScale", 1100.0, -900, 800), "")], FLOAT1, -650, 750)
+
+    wet_mask = custom(mat, "FloorWetMask", "\n".join([
+        "float2 q = P.xy / 1350.0 + float2(13.7, -7.2);",
+        "float2 i = floor(q), f = frac(q);",
+        "float2 u = f * f * (3.0 - 2.0 * f);",
+        "#define H(c) frac(sin(dot(c, float2(127.1, 311.7))) * 43758.5453)",
+        "float n1 = lerp(lerp(H(i), H(i + float2(1, 0)), u.x), lerp(H(i + float2(0, 1)), H(i + 1), u.x), u.y);",
+        "q = q * 2.5 + float2(-4.3, 8.9);",
+        "i = floor(q); f = frac(q); u = f * f * (3.0 - 2.0 * f);",
+        "float n2 = lerp(lerp(H(i), H(i + float2(1, 0)), u.x), lerp(H(i + float2(0, 1)), H(i + 1), u.x), u.y);",
+        "#undef H",
+        "float patch = n1 * 0.65 + n2 * 0.35;",
+        "float crevice = saturate((1.0 - AO) * 1.4);",
+        "return smoothstep(1.0 - Amount, 1.0 - Amount * 0.25, patch + crevice * 0.28);",
+    ]), [("P", world, ""), ("AO", s["AO"], "R"),
+         ("Amount", scalar(mat, "WetnessAmount", 0.45, -900, 950), "")], FLOAT1, -650, 950)
+
+    color_mod = custom(mat, "FloorColorMod",
+                       "return C * lerp(1.0 - MacroStrength, 1.0 + MacroStrength * 0.75, Macro) * lerp(1.0, 0.74, Wet);",
+                       [("C", s["D"], "RGB"), ("Macro", macro_var, ""),
+                        ("MacroStrength", scalar(mat, "MacroStrength", 0.15, -650, -550), ""),
+                        ("Wet", wet_mask, "")], FLOAT3, -450, -350)
+
+    rough_mod = custom(mat, "FloorRoughMod", "return lerp(R, WetRough, Wet);",
+                       [("R", s["R"], "R"), ("Wet", wet_mask, ""),
+                        ("WetRough", scalar(mat, "WetnessRoughness", 0.18, -650, 500), "")], FLOAT1, -450, 350)
+
     pit_hole_mask(mat, world)
-    finish(mat, (s["D"], "RGB"), normal_ws, (s["R"], "R"), (s["AO"], "R"))
+    finish(mat, (color_mod, ""), normal_ws, (rough_mod, ""), (s["AO"], "R"))
     return mat
 
 
@@ -268,13 +330,43 @@ def build_wall_master():
     # Contrast against the warm floor (art_cathedral.md): faces mid and cool, caps dark and cold
     # so impassable mass recedes and the walkable floor reads from the high camera.
     tint = lib.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -750, -800)
-    lib.connect_material_expressions(vector(mat, "FaceTint", (0.95, 1.00, 1.12), -1000, -1000), "", tint, "A")
-    lib.connect_material_expressions(vector(mat, "TopTint", (0.06, 0.065, 0.09), -1000, -1150), "", tint, "B")
+    lib.connect_material_expressions(vector(mat, "FaceTint", (0.72, 0.76, 0.86), -1000, -1000), "", tint, "A")
+    lib.connect_material_expressions(vector(mat, "TopTint", (0.11, 0.12, 0.16), -1000, -1150), "", tint, "B")
     lib.connect_material_expressions(is_top, "", tint, "Alpha")
-    base = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -500, -600)
+
+    wall_shade = custom(mat, "WallSideShade", "\n".join([
+        "if (IsTop > 0.5) return 1.0;",
+        "float2 q = float2(P.x + P.y * 1.31, P.z * 0.7) / 750.0;",
+        "float2 i = floor(q), f = frac(q);",
+        "float2 u = f * f * (3.0 - 2.0 * f);",
+        "#define H(c) frac(sin(dot(c, float2(127.1, 311.7))) * 43758.5453)",
+        "float n1 = lerp(lerp(H(i), H(i + float2(1, 0)), u.x), lerp(H(i + float2(0, 1)), H(i + 1), u.x), u.y);",
+        "q = q * 2.4 + float2(7.3, -3.1);",
+        "i = floor(q); f = frac(q); u = f * f * (3.0 - 2.0 * f);",
+        "float n2 = lerp(lerp(H(i), H(i + float2(1, 0)), u.x), lerp(H(i + float2(0, 1)), H(i + 1), u.x), u.y);",
+        "#undef H",
+        "float macro = n1 * 0.65 + n2 * 0.35;",
+        "float grimeH = 115.0 + (macro - 0.5) * 65.0;",
+        "float bottomGrime = lerp(0.50, 1.0, smoothstep(0.0, grimeH, P.z));",
+        "float topFade = lerp(1.0, 0.30, smoothstep(WallHeight - 95.0, WallHeight, P.z));",
+        "float macroShade = lerp(0.84, 1.12, macro);",
+        "return bottomGrime * topFade * macroShade;",
+    ]), [("P", world, ""), ("WallHeight", scalar(mat, "WallHeight", 500.0, -1000, -700), ""),
+         ("IsTop", is_top, "")], FLOAT1, -750, -600)
+
+    wall_rough = custom(mat, "WallRoughMod", "\n".join([
+        "if (IsTop > 0.5) return R;",
+        "float damp = lerp(0.80, 1.0, smoothstep(0.0, 95.0, P.z));",
+        "return R * damp;",
+    ]), [("R", pick("R", "R", 300), ""), ("P", world, ""), ("IsTop", is_top, "")], FLOAT1, -500, 300)
+
+    base = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -550, -600)
     lib.connect_material_expressions(pick("D", "RGB", -500), "", base, "A")
     lib.connect_material_expressions(tint, "", base, "B")
-    finish(mat, (base, ""), normal_ws, (pick("R", "R", 300), ""), (pick("AO", "R", 500), ""))
+    shaded = lib.create_material_expression(mat, unreal.MaterialExpressionMultiply, -400, -600)
+    lib.connect_material_expressions(base, "", shaded, "A")
+    lib.connect_material_expressions(wall_shade, "", shaded, "B")
+    finish(mat, (shaded, ""), normal_ws, (wall_rough, ""), (pick("AO", "R", 500), ""))
     return mat
 
 
@@ -302,6 +394,8 @@ for param, value in [("Color", args.tint), ("FaceTint", args.face_tint), ("TopTi
     if value:
         rgb = [float(c) for c in value.split(",")]
         lib.set_material_instance_vector_parameter_value(mi, param, unreal.LinearColor(*rgb, 1))
+if args.kind == "floor" and args.height_ratio is not None:
+    lib.set_material_instance_scalar_parameter_value(mi, "HeightRatio", args.height_ratio)
 eal.save_loaded_asset(mi)
 
 unreal.log_warning(f"TILE_BUILD_OK {instance_path}.{INSTANCE}")

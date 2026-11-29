@@ -634,7 +634,16 @@ void ADungeonLevelActor::AddWallDecals(const TMap<FString, FMeshEntry>& Mapping,
 					{
 						Instance->SetScalarParameterValue(TEXT("Frame"), Random.RandRange(0, Decals.Frames - 1));
 						Instance->SetScalarParameterValue(TEXT("Mirror"), Random.FRand() < 0.5f ? 1.0f : 0.0f);
-						Instance->SetScalarParameterValue(TEXT("Opacity"), Random.FRandRange(0.75, 1.0));
+						Instance->SetScalarParameterValue(TEXT("Opacity"), Random.FRandRange(0.55, 0.90));
+						if (Random.FRand() < 0.18f)
+						{
+							Instance->SetScalarParameterValue(TEXT("EmissiveStrength"), Random.FRandRange(0.55f, 1.05f));
+							Instance->SetScalarParameterValue(TEXT("EmissivePhase"), Random.FRandRange(0.0f, 6.283185f));
+						}
+						else
+						{
+							Instance->SetScalarParameterValue(TEXT("EmissiveStrength"), 0.0f);
+						}
 					}
 				}
 			}

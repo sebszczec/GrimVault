@@ -37,18 +37,18 @@ namespace
 	// at 2 m) are the real light. The moon casts soft shadows from high up, off to the side of the camera
 	// (yaw 45), so the walls throw dark bands across the floor; the sky only fills those, and is shadowed
 	// too, so Lumen keeps corners and corridors darker than open floor.
-	constexpr float SunIntensity = 4.0f;
+	constexpr float SunIntensity = 2.6f;
 	const FRotator SunRotation(-60.0f, 100.0f, 0.0f);
-	constexpr float SunSourceAngle = 2.0f;
-	constexpr float SkyIntensity = 1.0f;
+	constexpr float SunSourceAngle = 16.0f;
+	constexpr float SkyIntensity = 0.85f;
 	constexpr float ExposureBias = 0.0f;
 	// The moon hardly lights the fog, or the whole volume would glow evenly; the torches light it (see AGrimVaultTorch).
 	constexpr float SunFogScattering = 0.3f;
 
 	// A thin, cold haze that thickens towards the floor. Its own colour is near black, so the volumetric part
 	// (light from the torches scattered in the air) does the work, not a flat grey veil.
-	constexpr float FogDensity = 0.05f;
-	constexpr float FogHeightFalloff = 0.3f;
+	constexpr float FogDensity = 0.065f;
+	constexpr float FogHeightFalloff = 0.38f;
 	const FLinearColor FogColor(0.010f, 0.013f, 0.022f);
 	constexpr float VolumetricFogExtinction = 1.0f;
 	constexpr float VolumetricFogDistance = 6000.0f;
@@ -452,10 +452,10 @@ void AGrimVaultGameModeBase::ApplyLighting()
 	Settings.bOverride_ColorGainShadows = true;
 	Settings.ColorGainShadows = FVector4(0.9f, 0.93f, 1.05f, 1.0f);
 	Settings.bOverride_ColorGainHighlights = true;
-	Settings.ColorGainHighlights = FVector4(1.05f, 1.0f, 0.92f, 1.0f);
+	Settings.ColorGainHighlights = FVector4(1.06f, 0.96f, 0.86f, 1.0f);
 	// Bloom only on the flames and embers; fine grain against banding in the dark gradients.
 	Settings.bOverride_BloomIntensity = true;
-	Settings.BloomIntensity = 0.3f;
+	Settings.BloomIntensity = 0.24f;
 	Settings.bOverride_FilmGrainIntensity = true;
 	Settings.FilmGrainIntensity = 0.1f;
 }

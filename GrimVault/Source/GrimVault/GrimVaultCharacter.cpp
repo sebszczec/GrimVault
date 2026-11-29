@@ -179,6 +179,19 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	Body->LightingChannels.bChannel1 = true;
 	Weapon->LightingChannels.bChannel1 = true;
 
+	AmbientAuraLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("AmbientAuraLight"));
+	AmbientAuraLight->SetupAttachment(GetCapsuleComponent());
+	AmbientAuraLight->SetRelativeLocation(FVector(0.0f, 0.0f, 60.0f));
+	AmbientAuraLight->SetIntensityUnits(ELightUnits::Candelas);
+	AmbientAuraLight->SetIntensity(16.0f);
+	AmbientAuraLight->SetUseTemperature(true);
+	AmbientAuraLight->SetTemperature(3400.0f);
+	AmbientAuraLight->SetSourceRadius(40.0f);
+	AmbientAuraLight->SetAttenuationRadius(560.0f);
+	AmbientAuraLight->SetCastShadows(false);
+	AmbientAuraLight->SetVolumetricScatteringIntensity(0.4f);
+	AmbientAuraLight->SetIndirectLightingIntensity(0.3f);
+
 	// Lighting channel 0 reaches the floor, the walls and the hero alike. Shadows from a blade swinging in the
 	// hand would only flicker across the body, so it casts none.
 	WeaponLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("WeaponLight"));

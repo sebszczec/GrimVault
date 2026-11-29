@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "GrimVaultTorch.generated.h"
 
+class UDecalComponent;
 class UMaterialBillboardComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
@@ -50,7 +51,13 @@ private:
 	TSoftObjectPtr<UNiagaraSystem> SmokeSystem;
 
 	UPROPERTY(EditAnywhere, Category = "Torch")
+	TSoftObjectPtr<UNiagaraSystem> EmbersSystem;
+
+	UPROPERTY(EditAnywhere, Category = "Torch")
 	TSoftObjectPtr<UMaterialInterface> GlowMaterial;
+
+	UPROPERTY(EditAnywhere, Category = "Torch")
+	TSoftObjectPtr<UMaterialInterface> SootMaterial;
 
 	/** The sconce model; its pivot is the flame base, so it hangs from FlameAnchor as is. */
 	UPROPERTY(EditAnywhere, Category = "Torch")
@@ -68,7 +75,7 @@ private:
 
 	/** Height of the flame's base above the floor: about the 2x hero's head, well below the 500 uu wall top. */
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0"))
-	float FlameHeight = 330.0f;
+	float FlameHeight = 280.0f;
 
 	/** The fire, smoke and glow start this far (times Scale) above the anchor: flame sprites spawn centred
 	 *  on their origin, so without it their lower half would cover the basket and handle. */
@@ -77,24 +84,22 @@ private:
 
 	/** Glow card size, times Scale. */
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "1.0"))
-	float GlowSize = 110.0f;
+	float GlowSize = 68.0f;
 
 	/** Light sits this far in front of the flame, so the wall behind it is not blown out. */
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0"))
-	float LightOut = 70.0f;
+	float LightOut = 85.0f;
 
-	/** Average brightness in candelas. The light hangs at 3.9 m, so 90 cd gives the floor 2 m out about the
-	 *  same 5 lux as the old 40 cd torch at 1.95 m (90 / (3.9² + 2²)); well above the dim blue sun (4 lux before its tint). */
+	/** Average brightness in candelas. */
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0"))
-	float Intensity = 90.0f;
+	float Intensity = 78.0f;
 
-	/** Short reach, so each torch is a small pool of light and most of the level stays dark. 750 uu from 3.9 m up
-	 *  reaches about as far across the floor as the old 650 uu did from 1.95 m. */
+	/** Short reach, so each torch is a small pool of light and most of the level stays dark. */
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "1.0"))
-	float Radius = 750.0f;
+	float Radius = 820.0f;
 
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "1000.0", ClampMax = "12000.0"))
-	float Temperature = 2000.0f;
+	float Temperature = 1850.0f;
 
 	/** Flicker depth as a fraction of Intensity. The glow follows it at half depth. */
 	UPROPERTY(EditAnywhere, Category = "Torch", meta = (ClampMin = "0.0", ClampMax = "1.0"))
@@ -118,7 +123,13 @@ private:
 	TObjectPtr<UNiagaraComponent> Smoke;
 
 	UPROPERTY(VisibleAnywhere, Category = "Torch")
+	TObjectPtr<UNiagaraComponent> Embers;
+
+	UPROPERTY(VisibleAnywhere, Category = "Torch")
 	TObjectPtr<UMaterialBillboardComponent> Glow;
+
+	UPROPERTY(VisibleAnywhere, Category = "Torch")
+	TObjectPtr<UDecalComponent> SootDecal;
 
 	UPROPERTY(VisibleAnywhere, Category = "Torch")
 	TObjectPtr<UPointLightComponent> Light;
@@ -129,6 +140,8 @@ private:
 
 	/** Random per torch (from its position, so it is stable across rebuilds). */
 	float Phase = 0.0f;
+	float IntensityScale = 1.0f;
+	float TemperatureOffset = 0.0f;
 	float Time = 0.0f;
 	FVector LightRest = FVector::ZeroVector;
 };

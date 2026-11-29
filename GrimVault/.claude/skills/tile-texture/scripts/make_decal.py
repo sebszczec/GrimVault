@@ -57,6 +57,8 @@ parser.add_argument("--preview", type=Path)
 parser.add_argument("--normal-strength", type=float, default=5.0)
 # The game camera sees a decal ~60 px tall, so hair-thin brush strokes blur into a stain. Thicken them (px).
 parser.add_argument("--thicken", type=int, default=5)
+parser.add_argument("--edge-lo", type=float, default=0.12)
+parser.add_argument("--edge-hi", type=float, default=0.48)
 args = parser.parse_args()
 out = args.colour.parent
 
@@ -68,7 +70,7 @@ rgb = np.asarray(colour_img, dtype=np.float32)
 # blue/green low, so this is close to the paint's real opacity; JPEG noise on the paper stays under 0.08.
 cover = (255 - rgb.min(-1)) / 255
 # Hard-edged: faint dry-brush haze would read as a stain from afar, so it is either paint or nothing.
-alpha = smoothstep(0.15, 0.4, blur(grow(cover, args.thicken), 1))
+alpha = smoothstep(args.edge_lo, args.edge_hi, blur(grow(cover, args.thicken), 1))
 
 # Base colour: the painted colour where the paint is solid. Thin edges are paint mixed with the white
 # paper, so they (and the empty paper, which mips blend in) take the colour of the nearest solid paint.

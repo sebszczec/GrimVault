@@ -32,23 +32,17 @@ CELL = 2048 // 3
 SPLAT = {f"s{j * 3 + i}": (i * CELL, j * CELL, (i + 1) * CELL, (j + 1) * CELL) for j in range(3) for i in range(3)}
 
 # (source, crop, centre x, centre y, width, rotation in degrees counter-clockwise), in a 2048 canvas.
-# Drawn in order: the trail and pool first, the letters last so they stay readable.
+# Grim dark dried blood pool with a body drag trail leading away from the stairs and organic splatters (no text/hand stamps).
 LAYOUT = [
-    ("5", None, 430, 1670, 900, 205),            # drag trail, heavy end in the pool, fading to the lower left
-    ("3", None, 1060, 1320, 760, 20),            # pool where the player stands
-    ("4", SPLAT["s0"], 1560, 1500, 260, 0),
-    ("4", SPLAT["s2"], 1640, 1180, 380, -30),
-    ("4", SPLAT["s5"], 400, 1090, 300, 0),
-    ("4", SPLAT["s6"], 1420, 1780, 380, 0),
-    ("4", SPLAT["s8"], 1180, 1860, 360, 200),
-    ("4", SPLAT["s1"], 300, 230, 280, 0),
-    ("4", SPLAT["s3"], 1800, 250, 260, 40),
-    ("2", HANDS["smear_a"], 1520, 1000, 520, -15),
-    ("2", HANDS["full"], 1720, 1560, 300, -25),
-    ("2", HANDS["tips"], 700, 1080, 290, 15),
-    ("2", HANDS["dragged"], 190, 880, 280, 160),
-    ("2", HANDS["smear_b"], 640, 1840, 440, 10),
-    ("1", None, 1024, 560, 1720, 3),             # RUN!!
+    ("5", None, 480, 1460, 1020, 200),           # drag trail, heavy end near the pool, fading away
+    ("3", None, 1140, 1180, 820, 18),            # main dried blood pool
+    ("4", SPLAT["s0"], 1560, 1420, 280, 12),
+    ("4", SPLAT["s2"], 1620, 960, 360, -28),
+    ("4", SPLAT["s5"], 520, 1020, 310, 15),
+    ("4", SPLAT["s6"], 1440, 1680, 380, 8),
+    ("4", SPLAT["s8"], 1140, 1740, 360, 195),
+    ("4", SPLAT["s1"], 820, 680, 300, -18),
+    ("4", SPLAT["s3"], 1540, 620, 270, 35),
 ]
 
 

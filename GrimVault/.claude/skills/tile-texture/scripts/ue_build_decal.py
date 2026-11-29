@@ -38,6 +38,7 @@ lib = unreal.MaterialEditingLibrary
 eal = unreal.EditorAssetLibrary
 FLOAT1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
 FLOAT2 = unreal.CustomMaterialOutputType.CMOT_FLOAT2
+FLOAT3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
 
 # suffix -> (srgb, compression, parameter, sampler type)
 MAPS = {
@@ -143,15 +144,53 @@ def build_master():
     color.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
     lib.connect_material_property(multiply(mat, samplers["D"], "RGB", color, "", -350, -350), "",
                                   unreal.MaterialProperty.MP_BASE_COLOR)
-    lib.connect_material_property(multiply(mat, samplers["D"], "A", scalar(mat, "Opacity", 1.0, -600, -150), "", -350, -150), "",
-                                  unreal.MaterialProperty.MP_OPACITY)
-    lib.connect_material_property(samplers["N"], "RGB", unreal.MaterialProperty.MP_NORMAL)
+
+    world = lib.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -900, -550)
+    time_node = lib.create_material_expression(mat, unreal.MaterialExpressionTime, -900, 650)
+
+    eroded_alpha = custom(mat, "DecalErosion", "\n".join([
+        "float2 q1 = (P.xy + float2(P.z * 0.73, -P.z * 0.41)) / 36.0;",
+        "float2 q2 = (P.xy + float2(-P.z * 0.51, P.z * 0.89)) / 110.0;",
+        "#define H2(c) frac(sin(dot(c, float2(127.1, 311.7))) * 43758.5453)",
+        "float2 i1 = floor(q1), f1 = frac(q1), u1 = f1 * f1 * (3.0 - 2.0 * f1);",
+        "float n1 = lerp(lerp(H2(i1), H2(i1 + float2(1, 0)), u1.x), lerp(H2(i1 + float2(0, 1)), H2(i1 + 1), u1.x), u1.y);",
+        "float2 i2 = floor(q2), f2 = frac(q2), u2 = f2 * f2 * (3.0 - 2.0 * f2);",
+        "float n2 = lerp(lerp(H2(i2), H2(i2 + float2(1, 0)), u2.x), lerp(H2(i2 + float2(0, 1)), H2(i2 + 1), u2.x), u2.y);",
+        "#undef H2",
+        "float grunge = n1 * 0.55 + n2 * 0.45;",
+        "float chip = grunge * Wear * (1.15 - H * 0.65);",
+        "return saturate((Alpha - chip) / max(1.0 - chip * 0.5, 0.2)) * Opacity;",
+    ]), [("Alpha", samplers["D"], "A"), ("H", samplers["H"], "R"),
+         ("P", world, ""), ("Opacity", scalar(mat, "Opacity", 1.0, -600, -150), ""),
+         ("Wear", scalar(mat, "WearAmount", 0.38, -600, -50), "")], FLOAT1, -350, -150)
+    lib.connect_material_property(eroded_alpha, "", unreal.MaterialProperty.MP_OPACITY)
+
+    soft_normal = custom(mat, "DecalNormal", "return normalize(lerp(float3(0.0, 0.0, 1.0), N, Strength));",
+                         [("N", samplers["N"], "RGB"),
+                          ("Strength", scalar(mat, "NormalStrength", 0.55, -600, 100), "")], FLOAT3, -350, 50)
+    lib.connect_material_property(soft_normal, "", unreal.MaterialProperty.MP_NORMAL)
+
     # Thick crust is glossier than thin smears, so torchlight glints on the strokes.
     rough = custom(mat, "CrustRoughness", "return lerp(Thin, Thick, H);",
-                   [("H", samplers["H"], "R"), ("Thin", scalar(mat, "RoughnessThin", 0.75, -600, 250), ""),
-                    ("Thick", scalar(mat, "RoughnessThick", 0.4, -600, 350), "")],
+                   [("H", samplers["H"], "R"), ("Thin", scalar(mat, "RoughnessThin", 0.85, -600, 250), ""),
+                    ("Thick", scalar(mat, "RoughnessThick", 0.28, -600, 350), "")],
                    FLOAT1, -350, 250)
     lib.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    ecolor = lib.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -600, 500)
+    ecolor.set_editor_property("parameter_name", "EmissiveColor")
+    ecolor.set_editor_property("default_value", unreal.LinearColor(1.0, 0.16, 0.02, 1.0))
+    emissive = custom(mat, "SigilEmissive", "\n".join([
+        "float pulse = 0.68 + 0.32 * sin(T * 1.6 + Phase) * (0.85 + 0.15 * sin(T * 3.7 + Phase * 2.1));",
+        "float core = pow(saturate(H), 1.6) * saturate(Alpha);",
+        "return EColor.rgb * (Strength * pulse * core);",
+    ]), [("H", samplers["H"], "R"), ("Alpha", eroded_alpha, ""),
+         ("T", time_node, ""),
+         ("Strength", scalar(mat, "EmissiveStrength", 0.0, -600, 620), ""),
+         ("Phase", scalar(mat, "EmissivePhase", 0.0, -600, 720), ""),
+         ("EColor", ecolor, "")], FLOAT3, -350, 520)
+    lib.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
     lib.recompile_material(mat)
     eal.save_loaded_asset(mat)
     return mat
