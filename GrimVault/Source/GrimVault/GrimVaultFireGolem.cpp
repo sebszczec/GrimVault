@@ -26,9 +26,9 @@ namespace
 	constexpr float MeshHeight = 170.0f;
 	constexpr float BoundsMinZ = 0.0f;
 	constexpr float TargetHeight = 400.0f;
-	constexpr float BodyScale = TargetHeight / MeshHeight;
-	constexpr float CapsuleRadius = 84.0f;
-	constexpr float CapsuleHalfHeight = 195.0f;
+	constexpr float GolemBodyScale = TargetHeight / MeshHeight;
+	constexpr float GolemCapsuleRadius = 84.0f;
+	constexpr float GolemCapsuleHalfHeight = 195.0f;
 	constexpr float MeshYawOffset = -90.0f;
 
 	constexpr float GolemWalkSpeed = 280.0f;
@@ -68,7 +68,7 @@ AGrimVaultFireGolem::AGrimVaultFireGolem()
 	PrimaryActorTick.bCanEverTick = true;
 	PrimaryActorTick.bStartWithTickEnabled = false;
 
-	GetCapsuleComponent()->InitCapsuleSize(CapsuleRadius, CapsuleHalfHeight);
+	GetCapsuleComponent()->InitCapsuleSize(GolemCapsuleRadius, GolemCapsuleHalfHeight);
 
 	static ConstructorHelpers::FObjectFinder<USkeletalMesh> GolemMesh(GolemMeshPath);
 	USkeletalMeshComponent* Body = GetMesh();
@@ -77,9 +77,9 @@ AGrimVaultFireGolem::AGrimVaultFireGolem()
 		Body->SetSkeletalMesh(GolemMesh.Object);
 	}
 	Body->SetRelativeLocationAndRotation(
-		FVector(0.0f, 0.0f, -CapsuleHalfHeight - BoundsMinZ * BodyScale),
+		FVector(0.0f, 0.0f, -GolemCapsuleHalfHeight - BoundsMinZ * GolemBodyScale),
 		FRotator(0.0f, MeshYawOffset, 0.0f));
-	Body->SetRelativeScale3D(FVector(BodyScale));
+	Body->SetRelativeScale3D(FVector(GolemBodyScale));
 
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> IdleObj(GolemIdlePath);
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> WalkObj(GolemWalkPath);
@@ -101,8 +101,8 @@ AGrimVaultFireGolem::AGrimVaultFireGolem()
 	MaxHealth = 100.0f;
 	WalkSpeed = GolemWalkSpeed;
 	ChaseSpeed = GolemChaseSpeed;
-	AnimWalkSpeed = GolemWalkSpeed / BodyScale;
-	AnimRunSpeed = GolemChaseSpeed / BodyScale;
+	AnimWalkSpeed = GolemWalkSpeed / GolemBodyScale;
+	AnimRunSpeed = GolemChaseSpeed / GolemBodyScale;
 	AttackPlayRate = 1.0f;
 
 	if (AIComponent)
@@ -379,7 +379,7 @@ bool AGrimVaultFireGolem::TrySpawnLavaTrailSegment()
 	}
 
 	const FVector ProbeTop = GetActorLocation() + Forward2D * TargetDist + FVector(0.0, 0.0, 60.0);
-	FVector FloorLoc(ProbeTop.X, ProbeTop.Y, GetActorLocation().Z - CapsuleHalfHeight);
+	FVector FloorLoc(ProbeTop.X, ProbeTop.Y, GetActorLocation().Z - GolemCapsuleHalfHeight);
 	FHitResult FloorHit;
 	if (World->LineTraceSingleByChannel(FloorHit, ProbeTop, ProbeTop - FVector(0.0, 0.0, 350.0), ECC_Visibility, Query))
 	{

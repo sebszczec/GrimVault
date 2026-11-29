@@ -27,8 +27,8 @@ void FGrimVaultEnemyAnimProxy::PreUpdate(UAnimInstance* InAnimInstance, float De
 
 	const APawn* Pawn = InAnimInstance->TryGetPawnOwner();
 	const USkeletalMeshComponent* Body = InAnimInstance->GetSkelMeshComponent();
-	const float BodyScale = Body ? FMath::Max(Body->GetComponentScale().Z, UE_KINDA_SMALL_NUMBER) : 1.0f;
-	Locomotion.Speed = Pawn ? Pawn->GetVelocity().Size2D() / BodyScale : 0.0f;
+	const float MeshScaleZ = Body ? FMath::Max(Body->GetComponentScale().Z, UE_KINDA_SMALL_NUMBER) : 1.0f;
+	Locomotion.Speed = Pawn ? Pawn->GetVelocity().Size2D() / MeshScaleZ : 0.0f;
 
 	DeathNode.DeadAnim = Enemy->Dead;
 	DeathNode.bDead = Enemy->bDead;

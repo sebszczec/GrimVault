@@ -49,9 +49,9 @@ namespace
 	const FRotator OverviewRotation(-85.0f, 45.0f, 0.0f);
 
 	// The Warlord (170 cm modelled height) is scaled to match the 384 cm capsule and 400 cm cathedral doors.
-	constexpr float BodyScale = 2.15f;
-	constexpr float CapsuleRadius = 84.0f;
-	constexpr float CapsuleHalfHeight = 192.0f;
+	constexpr float PlayerBodyScale = 2.15f;
+	constexpr float PlayerCapsuleRadius = 84.0f;
+	constexpr float PlayerCapsuleHalfHeight = 192.0f;
 
 	// Rim light, in the camera arm's frame (55 degrees down, so +Z leans away from the camera): about 2 m behind the
 	// hero as the camera sees it, 2.5 m up and a little to the right. 800 cd is about 80 lux at that 3.2 m: the armour is dark metal, and only the grazing highlight shows.
@@ -99,7 +99,7 @@ FRotator AGrimVaultCharacter::GetPlayCameraRotation()
 
 AGrimVaultCharacter::AGrimVaultCharacter()
 {
-	GetCapsuleComponent()->InitCapsuleSize(CapsuleRadius, CapsuleHalfHeight);
+	GetCapsuleComponent()->InitCapsuleSize(PlayerCapsuleRadius, PlayerCapsuleHalfHeight);
 
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationPitch = false;
@@ -126,8 +126,8 @@ AGrimVaultCharacter::AGrimVaultCharacter()
 	// The hero stands on the capsule's bottom; the mesh faces +Y, the actor +X.
 	USkeletalMeshComponent* Body = GetMesh();
 	Body->SetSkeletalMesh(WarlordMesh.Object);
-	Body->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, -CapsuleHalfHeight), FRotator(0.0f, -90.0f, 0.0f));
-	Body->SetRelativeScale3D(FVector(BodyScale));
+	Body->SetRelativeLocationAndRotation(FVector(0.0f, 0.0f, -PlayerCapsuleHalfHeight), FRotator(0.0f, -90.0f, 0.0f));
+	Body->SetRelativeScale3D(FVector(PlayerBodyScale));
 	Body->SetAnimInstanceClass(UGrimVaultHeroAnimInstance::StaticClass());
 	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	// Floor decals (the blood at the start) would paint the feet.
