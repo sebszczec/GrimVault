@@ -24,7 +24,7 @@ Full Polish design doc: `GrimVault/Docs/enemy_ai.md`.
 - **Idle -> Chasing**:
   - Sight: `Dist2D <= AggroRadius` (1400 uu) AND `HasLineOfSight` (center + `±45 uu` side `ECC_Visibility` traces ignoring pawns + `AGrimVaultDoor::IsClosed()` doorway box intersection).
   - Proximity: `Dist2D <= ProximityAggroRadius` (350 uu) AND no closed door AND short `DungeonPathfinder` path (`<= 1.8 * ProximityAggroRadius`). While chasing, `CloseChaseRadius` (600 uu) maintains awareness around pillars/corners.
-  - Damage: `ApplyDamage` provokes immediately unless dead or `bHardLeash`.
+  - Damage: `ApplyDamage` provokes immediately unless dead, `Attacking` or `bHardLeash`. A hit must never leave `Attacking`: the enemy would move while the full-body attack montage plays.
   - Hero is ignored while dead (`!IsAlive()`) or flying (`IsFlying()`).
 - **Chasing -> Attacking**: `bHasLOS && Dist2D <= AttackRange` (450 uu for FireGolem, base 280 uu) and `AttackCooldownRemaining <= 0`. Stops, faces target, plays `AttackAnim` montage; `OnAttackMontageBlendingOut` triggers `NotifyAttackFinished()`.
 - **Chasing -> Returning (Leash)**:

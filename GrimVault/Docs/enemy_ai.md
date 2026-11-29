@@ -49,7 +49,7 @@ stateDiagram-v2
   - Ponieważ skrzydła drzwi `AGrimVaultDoor` mają wyłączoną kolizję (`NoCollision`), `IsBlockedByClosedDoor` sprawdza przecięcie odcinka wzroku z `Door->GetDoorwayBox()` dla każdych drzwi z `Door->IsClosed()`. Dzięki temu **wrogowie nie widzą gracza przez zamknięte drzwi**.
   - `LineTraceSingleByChannel` na kanale `ECC_Visibility` na wysokości `EyeHeightOffset` (`+60 uu`, poniżej nadproża drzwi 400 uu), z ignorowaniem aktorów `APawn`. Stosowany jest ślad centralny oraz dwa boczne (`±45 uu`), aby ościeżnice drzwi i narożniki nie zrywały linii wzroku, gdy gracz jest nadal widoczny.
 - **Bliskość (`ProximityAggroRadius = 350 uu` = 3.5 m):** jeśli gracz podejdzie bardzo blisko np. za rogiem, brak zamkniętych drzwi i krótka ścieżka w `DungeonPathfinder` (`<= 1.8 × ProximityAggroRadius`) aktywują pościg. Podczas aktywnego pościgu działa szersza świadomość bliskiego celu (`CloseChaseRadius = 600 uu`), aby chwilowe zasłonięcie przez filar lub framugę nie zrywało kontaktu.
-- **Prowokacja obrażeniami:** wywołanie `ApplyDamage` natychmiast przełącza żywego wroga w `Chasing` (chyba że trwa twardy powrót `bHardLeash`).
+- **Prowokacja obrażeniami:** wywołanie `ApplyDamage` natychmiast przełącza żywego wroga w `Chasing` (chyba że trwa twardy powrót `bHardLeash`). Wyjątkiem jest stan `Attacking`: trafienie nie przerywa ataku ani nie uruchamia ruchu, a o dalszym stanie decyduje `NotifyAttackFinished` po animacji (inaczej wróg ślizgałby się za graczem w pozie ataku).
 
 ### Pościg (`Chasing`) i nawigacja
 - Wróg porusza się z prędkością `ChaseSpeed` (`520 uu/s` dla FireGolema — wolniej niż chód bohatera `600 uu/s` i sprint `1400 uu/s`, więc gracz zawsze może uciec).

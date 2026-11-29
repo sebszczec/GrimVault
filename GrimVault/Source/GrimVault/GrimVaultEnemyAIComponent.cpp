@@ -122,7 +122,9 @@ void UGrimVaultEnemyAIComponent::TickComponent(float DeltaTime, ELevelTick TickT
 
 void UGrimVaultEnemyAIComponent::NotifyDamaged(AActor* InstigatorActor)
 {
-	if (State == EGrimVaultEnemyState::Dead || bHardLeash)
+	// Attacking already has a target. Switching to Chasing here would move the enemy while the
+	// full-body attack montage still plays; NotifyAttackFinished picks the next state.
+	if (State == EGrimVaultEnemyState::Dead || State == EGrimVaultEnemyState::Attacking || bHardLeash)
 	{
 		return;
 	}
