@@ -16,6 +16,8 @@ enum class EGrimVaultDamageNumber : uint8
 {
 	EnemyHit,
 	EnemyCrit,
+	EnemyLightning,
+	EnemyLightningCrit,
 	HeroHit,
 	/** Repeated fire damage on the hero; quick successive ticks are summed into one number. */
 	HeroDot
@@ -138,6 +140,9 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> SkillRollDodgeTex;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UTexture2D> SkillElementalStrikeTex;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UTexture2D> OrbGlassOverlayTex;

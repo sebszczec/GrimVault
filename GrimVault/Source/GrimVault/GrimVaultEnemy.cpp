@@ -148,7 +148,7 @@ void AGrimVaultEnemy::OnAttackMontageBlendingOut(UAnimMontage* Montage, bool bIn
 	}
 }
 
-void AGrimVaultEnemy::ApplyDamage(float Amount, AActor* InstigatorActor, bool bCrit)
+void AGrimVaultEnemy::ApplyDamage(float Amount, AActor* InstigatorActor, bool bCrit, EGrimVaultDamageType DamageType)
 {
 	if (bDead || Amount <= 0.0f)
 	{
@@ -162,8 +162,13 @@ void AGrimVaultEnemy::ApplyDamage(float Amount, AActor* InstigatorActor, bool bC
 	}
 	// Same anchor as the health bar.
 	const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 195.0f;
+	EGrimVaultDamageNumber NumberKind = bCrit ? EGrimVaultDamageNumber::EnemyCrit : EGrimVaultDamageNumber::EnemyHit;
+	if (DamageType == EGrimVaultDamageType::Lightning)
+	{
+		NumberKind = bCrit ? EGrimVaultDamageNumber::EnemyLightningCrit : EGrimVaultDamageNumber::EnemyLightning;
+	}
 	AGrimVaultHUD::AddDamageNumber(this, GetActorLocation() + FVector(0.0, 0.0, HalfHeight + 45.0f), Amount,
-		bCrit ? EGrimVaultDamageNumber::EnemyCrit : EGrimVaultDamageNumber::EnemyHit, this);
+		NumberKind, this);
 	if (Health <= 0.0f)
 	{
 		Die();

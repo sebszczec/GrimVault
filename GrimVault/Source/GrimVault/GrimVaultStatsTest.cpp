@@ -4,6 +4,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 
+#include "GrimVaultCharacter.h"
 #include "GrimVaultInventoryComponent.h"
 #include "GrimVaultItem.h"
 #include "GrimVaultStatsComponent.h"
@@ -192,6 +193,27 @@ bool FGrimVaultInventoryTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Allocate point"), Stats->AllocatePoint(EGrimVaultStat::Strength));
 	TestNearlyEqual(TEXT("Strength +1"), Stats->GetStrength(), StrengthBefore + 1.0f);
 	TestEqual(TEXT("Points left"), Stats->GetUnspentPoints(), 2 * UGrimVaultStatsComponent::PointsPerLevel - 1);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FGrimVaultElementalStrikeTest, "GrimVault.Skills.ElementalStrike",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FGrimVaultElementalStrikeTest::RunTest(const FString& Parameters)
+{
+	TestNearlyEqual(TEXT("Base Elemental Strike damage (25 * 1.5)"),
+		AGrimVaultCharacter::ComputeElementalStrikeDamage(25.0f, 1.5f), 37.5f);
+	TestNearlyEqual(TEXT("Scaled Elemental Strike damage (35 * 1.5)"),
+		AGrimVaultCharacter::ComputeElementalStrikeDamage(35.0f, 1.5f), 52.5f);
+
+	AGrimVaultCharacter* Hero = NewObject<AGrimVaultCharacter>(GetTransientPackage());
+	TestNearlyEqual(TEXT("Default multiplier"), Hero->GetElementalStrikeDamageMultiplier(), 1.5f);
+	TestNearlyEqual(TEXT("Default mana cost"), Hero->GetElementalStrikeManaCost(), 20.0f);
+	TestTrue(TEXT("Affordable at full mana"), Hero->CanAffordElementalStrike());
+
+	Hero->SetMana(Hero->GetElementalStrikeManaCost() - 1.0f);
+	TestFalse(TEXT("Unaffordable below mana cost"), Hero->CanAffordElementalStrike());
 
 	return true;
 }

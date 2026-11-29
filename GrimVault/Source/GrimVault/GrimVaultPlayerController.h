@@ -15,8 +15,9 @@ struct FInputActionValue;
 /**
  * Action-RPG controls with a visible cursor (the hero faces it): WASD movement lives on AGrimVaultCharacter;
  * Left Mouse Button triggers the primary Sword Attack slot with soft auto-aim towards the cursor;
- * Right Mouse Button performs a Roll Dodge in the WASD input direction (or facing direction).
- * Xbox gamepad: left stick moves, right stick aims, RT / X attack, RB / B dodge.
+ * Right Mouse Button performs a Roll Dodge in the WASD input direction (or facing direction);
+ * Key 1 triggers Elemental Strike (lightning wave, falls back to Sword Attack when out of mana).
+ * Xbox gamepad: left stick moves, right stick aims, X attack, B dodge, RT Elemental Strike.
  */
 UCLASS()
 class GRIMVAULT_API AGrimVaultPlayerController : public APlayerController
@@ -93,6 +94,8 @@ private:
 
 	/** Left button / primary slot: the hero attacks towards the cursor with soft auto-aim. */
 	void OnPrimaryAttack();
+	/** Skill slot 1 (1 / RT): lightning wave sword extension, or regular attack when out of mana. */
+	void OnElementalStrike();
 	/** Right button: the hero performs a roll dodge in the WASD direction (or facing direction). */
 	void OnDodge();
 
@@ -101,4 +104,7 @@ private:
 
 	UPROPERTY(Transient)
 	TObjectPtr<UInputAction> PrimaryAttackAction;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UInputAction> ElementalStrikeAction;
 };

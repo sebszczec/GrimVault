@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "GrimVaultStatsComponent.h"
 #include "GrimVaultEnemy.generated.h"
 
 class ADungeonLevelActor;
@@ -30,8 +31,9 @@ public:
 	/** Turns toward Target, stops movement, and plays AttackAnim as a dynamic montage. */
 	virtual void StartAttack(AActor* Target);
 
-	/** Applies damage, provokes AI if still alive, and triggers Die() at 0 HP. bCrit only styles the damage number. */
-	virtual void ApplyDamage(float Amount, AActor* InstigatorActor = nullptr, bool bCrit = false);
+	/** Applies damage, provokes AI if still alive, and triggers Die() at 0 HP. bCrit and DamageType style the damage number. */
+	virtual void ApplyDamage(float Amount, AActor* InstigatorActor = nullptr, bool bCrit = false,
+		EGrimVaultDamageType DamageType = EGrimVaultDamageType::Physical);
 
 	/** Plays DeathAnim, disables movement & capsule collision, and stops AI. */
 	virtual void Die();

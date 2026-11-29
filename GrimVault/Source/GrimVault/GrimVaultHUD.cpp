@@ -118,6 +118,7 @@ void AGrimVaultHUD::BeginPlay()
 		ManaOrbMID = UMaterialInstanceDynamic::Create(ManaOrbMaterial, this);
 	}
 	DockChainTex = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Textures/T_UI_DockChain.T_UI_DockChain"));
+	SkillElementalStrikeTex = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Textures/T_UI_Skill_ElementalStrike.T_UI_Skill_ElementalStrike"));
 }
 
 AGrimVaultHUD::FActionBarLayout AGrimVaultHUD::ComputeActionBarLayout(float ViewportW, float ViewportH) const
@@ -385,6 +386,14 @@ void AGrimVaultHUD::DrawDamageNumbers(float Scale)
 			// Starts oversized and settles quickly.
 			TextScale *= 1.25f + 0.3f * FMath::Max(0.0f, 1.0f - Age / 0.15f);
 			break;
+		case EGrimVaultDamageNumber::EnemyLightning:
+			Color = FLinearColor(0.42f, 0.86f, 1.0f);
+			break;
+		case EGrimVaultDamageNumber::EnemyLightningCrit:
+			bCrit = true;
+			Color = FLinearColor(0.68f, 0.96f, 1.0f);
+			TextScale *= 1.25f + 0.3f * FMath::Max(0.0f, 1.0f - Age / 0.15f);
+			break;
 		case EGrimVaultDamageNumber::HeroHit:
 		case EGrimVaultDamageNumber::HeroDot:
 			Color = FLinearColor(1.0f, 0.07f, 0.04f);
@@ -570,27 +579,106 @@ void AGrimVaultHUD::DrawActionBar(float Scale)
 	// 4. Center desecrated altar bar
 	DrawTextureTile(Canvas, SkillBarFrameTex, L.BarPos, FVector2D(L.BarWidth, L.BarHeight));
 
-	// 5. Five empty skill slots with key labels "1".."5"
+	// 5. Five skill slots with key labels "1".."5" (Slot 0 = Elemental Strike)
 	UFont* SlotFont = GEngine ? GEngine->GetSmallFont() : nullptr;
 	const float KeyScale = FMath::Max(0.85f, L.Scale * 0.95f);
 	const AGrimVaultPlayerController* GrimController = Cast<AGrimVaultPlayerController>(GetOwningPlayerController());
 	const bool bGamepad = GrimController && GrimController->IsUsingGamepad();
+	const bool bElementalActive = Hero && Hero->IsElementalStriking();
+	const bool bCanAffordElemental = Hero && Hero->CanAffordElementalStrike();
+	bool bShowElementalTooltip = false;
+	FVector2D ElementalSlotPos = FVector2D::ZeroVector;
+
 	for (int32 Index = 0; Index < SkillSlotCount; ++Index)
 	{
 		const FVector2D SlotPos(L.SlotsOrigin.X + Index * (L.SlotSize + L.SlotGap), L.SlotsOrigin.Y);
 		const FVector2D SlotSizeVec(L.SlotSize, L.SlotSize);
 		DrawTextureTile(Canvas, SkillSlotEmptyTex, SlotPos, SlotSizeVec);
 
+		static const TCHAR* const PadLabels[SkillSlotCount] = { TEXT("RT"), TEXT("RB"), TEXT("LT"), TEXT("LB"), TEXT("A") };
+		const FString KeyString = bGamepad ? FString(PadLabels[Index]) : FString::FromInt(Index + 1);
+
+		if (Index == 0)
+		{
+			ElementalSlotPos = SlotPos;
+			const float IconInset = L.SlotSize * 0.09f;
+			const FVector2D IconPos(SlotPos.X + IconInset, SlotPos.Y + IconInset);
+			const FVector2D IconSize(L.SlotSize - IconInset * 2.0f, L.SlotSize - IconInset * 2.0f);
+			const FLinearColor IconTint = bElementalActive
+				? FLinearColor(1.25f, 1.35f, 1.5f, 1.0f)
+				: (bCanAffordElemental ? FLinearColor::White : FLinearColor(0.38f, 0.42f, 0.52f, 0.85f));
+
+			if (SkillElementalStrikeTex && SkillElementalStrikeTex->GetResource())
+			{
+				DrawTextureTile(Canvas, SkillElementalStrikeTex, IconPos, IconSize, IconTint);
+			}
+			else if (SlotFont)
+			{
+				const float TextScale = FMath::Max(0.75f, L.Scale * 0.85f);
+				float TextW = 0.0f;
+				float TextH = 0.0f;
+				Canvas->TextSize(SlotFont, TEXT("ELM"), TextW, TextH, TextScale, TextScale);
+				FCanvasTextItem FallbackItem(
+					FVector2D(SlotPos.X + (L.SlotSize - TextW) * 0.5f, SlotPos.Y + (L.SlotSize - TextH) * 0.5f),
+					FText::FromString(TEXT("ELM")), SlotFont, IconTint * Bone);
+				FallbackItem.Scale = FVector2D(TextScale);
+				FallbackItem.EnableShadow(FLinearColor::Black);
+				Canvas->DrawItem(FallbackItem);
+			}
+
+			if (bElementalActive)
+			{
+				const float RimBorder = FMath::Max(1.0f, 2.0f * L.Scale);
+				const FLinearColor LightningRim(0.35f, 0.82f, 1.0f, 0.95f);
+				DrawRect(LightningRim, SlotPos.X, SlotPos.Y, L.SlotSize, RimBorder);
+				DrawRect(LightningRim, SlotPos.X, SlotPos.Y + L.SlotSize - RimBorder, L.SlotSize, RimBorder);
+				DrawRect(LightningRim, SlotPos.X, SlotPos.Y, RimBorder, L.SlotSize);
+				DrawRect(LightningRim, SlotPos.X + L.SlotSize - RimBorder, SlotPos.Y, RimBorder, L.SlotSize);
+			}
+
+			if (SlotFont && Hero)
+			{
+				const FString CostLabel = FString::FromInt(FMath::RoundToInt(Hero->GetElementalStrikeManaCost()));
+				const float CostScale = FMath::Max(0.78f, L.Scale * 0.85f);
+				float CostW = 0.0f;
+				float CostH = 0.0f;
+				Canvas->TextSize(SlotFont, CostLabel, CostW, CostH, CostScale, CostScale);
+				const FVector2D CostPos(SlotPos.X + L.SlotSize - CostW - 5.0f * L.Scale, SlotPos.Y + L.SlotSize - CostH - 3.0f * L.Scale);
+				const float Pad = 2.0f * L.Scale;
+				DrawRect(TooltipBg, CostPos.X - Pad, CostPos.Y - Pad * 0.5f, CostW + Pad * 2.0f, CostH + Pad);
+				const FLinearColor CostColor = bCanAffordElemental ? ArcaneBlue : FLinearColor(0.75f, 0.25f, 0.22f, 1.0f);
+				FCanvasTextItem CostItem(CostPos, FText::FromString(CostLabel), SlotFont, CostColor);
+				CostItem.Scale = FVector2D(CostScale);
+				CostItem.EnableShadow(FLinearColor::Black);
+				Canvas->DrawItem(CostItem);
+			}
+
+			float MouseX = 0.0f;
+			float MouseY = 0.0f;
+			if (!bGamepad && Hero && PlayerOwner && PlayerOwner->GetMousePosition(MouseX, MouseY)
+				&& MouseX >= SlotPos.X && MouseX <= SlotPos.X + L.SlotSize
+				&& MouseY >= SlotPos.Y && MouseY <= SlotPos.Y + L.SlotSize)
+			{
+				bShowElementalTooltip = true;
+			}
+		}
+
 		if (SlotFont)
 		{
-			static const TCHAR* const PadLabels[SkillSlotCount] = { TEXT("A"), TEXT("LB"), TEXT("LT"), TEXT("RB"), TEXT("RT") };
-			const FText KeyText = bGamepad ? FText::FromString(PadLabels[Index]) : FText::AsNumber(Index + 1);
-			const FVector2D KeyPos(SlotPos.X + 6.0f * L.Scale, SlotPos.Y + 4.0f * L.Scale);
+			const FVector2D KeyPos(SlotPos.X + 4.0f * L.Scale, SlotPos.Y + 3.0f * L.Scale);
+			if (Index == 0)
+			{
+				float KeyW = 0.0f;
+				float KeyH = 0.0f;
+				Canvas->TextSize(SlotFont, KeyString, KeyW, KeyH, KeyScale, KeyScale);
+				const float Pad = 2.0f * L.Scale;
+				DrawRect(TooltipBg, KeyPos.X - Pad, KeyPos.Y - Pad * 0.5f, KeyW + Pad * 2.0f, KeyH + Pad);
+			}
 			FCanvasTextItem KeyLabel(
 				KeyPos,
-				KeyText,
+				FText::FromString(KeyString),
 				SlotFont,
-				FLinearColor(Bone.R, Bone.G, Bone.B, 0.92f));
+				FLinearColor(Bone.R, Bone.G, Bone.B, 0.95f));
 			KeyLabel.Scale = FVector2D(KeyScale);
 			KeyLabel.EnableShadow(FLinearColor::Black);
 			Canvas->DrawItem(KeyLabel);
@@ -598,7 +686,7 @@ void AGrimVaultHUD::DrawActionBar(float Scale)
 	}
 
 	// 6. LMB (Sword Attack) and RMB (Roll Dodge) slots flanking the bar
-	const bool bAttacking = Hero && Hero->IsAttacking();
+	const bool bAttacking = Hero && Hero->IsAttacking() && !Hero->IsElementalStriking();
 	const bool bDodging = Hero && Hero->IsDodging();
 	const float DodgeCdDur = Hero ? Hero->GetDodgeCooldownDuration() : 0.0f;
 	const float DodgeCdFrac = (Hero && DodgeCdDur > 0.0f) ? (Hero->GetDodgeCooldownRemaining() / DodgeCdDur) : 0.0f;
@@ -608,6 +696,62 @@ void AGrimVaultHUD::DrawActionBar(float Scale)
 		TEXT("ATK"), bGamepad ? TEXT("X") : TEXT("LMB"), bAttacking, 0.0f);
 	DrawMouseSlot(L.RightMouseSlotPos, L.MouseSlotSize, L.Scale, SkillRollDodgeTex,
 		TEXT("ROLL"), bGamepad ? TEXT("B") : TEXT("RMB"), bDodging, DodgeCdFrac);
+
+	if (bShowElementalTooltip && SlotFont && Hero)
+	{
+		const float TipScale = FMath::Max(0.85f, L.Scale * 0.95f);
+		const FString Title = TEXT("Elemental Strike");
+		const FString Details = FString::Printf(TEXT("Lightning Wave  |  Dmg: %d (%.0f%% Phys)  |  Mana: %d"),
+			FMath::RoundToInt(Hero->GetElementalStrikeDamage()),
+			Hero->GetElementalStrikeDamageMultiplier() * 100.0f,
+			FMath::RoundToInt(Hero->GetElementalStrikeManaCost()));
+		const FString FallbackNote = bCanAffordElemental ? FString() : TEXT("Not enough mana -> Sword Attack");
+
+		float TitleW = 0.0f, TitleH = 0.0f;
+		float DetailsW = 0.0f, DetailsH = 0.0f;
+		float NoteW = 0.0f, NoteH = 0.0f;
+		Canvas->TextSize(SlotFont, Title, TitleW, TitleH, TipScale, TipScale);
+		Canvas->TextSize(SlotFont, Details, DetailsW, DetailsH, TipScale, TipScale);
+		if (!FallbackNote.IsEmpty())
+		{
+			Canvas->TextSize(SlotFont, FallbackNote, NoteW, NoteH, TipScale, TipScale);
+		}
+
+		const float Pad = 8.0f * L.Scale;
+		const float LineGap = 3.0f * L.Scale;
+		const float BoxW = FMath::Max3(TitleW, DetailsW, NoteW) + Pad * 2.0f;
+		const float BoxH = TitleH + LineGap + DetailsH + (!FallbackNote.IsEmpty() ? (LineGap + NoteH) : 0.0f) + Pad * 2.0f;
+		const float BoxX = FMath::Clamp(ElementalSlotPos.X + (L.SlotSize - BoxW) * 0.5f, Pad, Canvas->ClipX - BoxW - Pad);
+		const float BoxY = ElementalSlotPos.Y - BoxH - 10.0f * L.Scale;
+		const float Border = FMath::Max(1.0f, 1.5f * L.Scale);
+
+		DrawRect(TooltipBg, BoxX, BoxY, BoxW, BoxH);
+		DrawRect(TarnishedGold, BoxX - Border, BoxY - Border, BoxW + 2.0f * Border, Border);
+		DrawRect(TarnishedGold, BoxX - Border, BoxY + BoxH, BoxW + 2.0f * Border, Border);
+		DrawRect(TarnishedGold, BoxX - Border, BoxY, Border, BoxH);
+		DrawRect(TarnishedGold, BoxX + BoxW, BoxY, Border, BoxH);
+
+		float CurY = BoxY + Pad;
+		FCanvasTextItem TitleItem(FVector2D(BoxX + Pad, CurY), FText::FromString(Title), SlotFont, FLinearColor(0.42f, 0.86f, 1.0f));
+		TitleItem.Scale = FVector2D(TipScale);
+		TitleItem.EnableShadow(FLinearColor::Black);
+		Canvas->DrawItem(TitleItem);
+		CurY += TitleH + LineGap;
+
+		FCanvasTextItem DetailsItem(FVector2D(BoxX + Pad, CurY), FText::FromString(Details), SlotFont, Bone);
+		DetailsItem.Scale = FVector2D(TipScale);
+		DetailsItem.EnableShadow(FLinearColor::Black);
+		Canvas->DrawItem(DetailsItem);
+
+		if (!FallbackNote.IsEmpty())
+		{
+			CurY += DetailsH + LineGap;
+			FCanvasTextItem NoteItem(FVector2D(BoxX + Pad, CurY), FText::FromString(FallbackNote), SlotFont, FLinearColor(0.85f, 0.35f, 0.28f));
+			NoteItem.Scale = FVector2D(TipScale);
+			NoteItem.EnableShadow(FLinearColor::Black);
+			Canvas->DrawItem(NoteItem);
+		}
+	}
 }
 
 void AGrimVaultHUD::DrawExperienceBar(float Scale)

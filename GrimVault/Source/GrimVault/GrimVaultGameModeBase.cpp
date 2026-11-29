@@ -16,6 +16,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "GrimVaultCharacter.h"
+#include "GrimVaultElementalStrikeWave.h"
 #include "GrimVaultEnemy.h"
 #include "GrimVaultFireGolem.h"
 #include "GrimVaultHUD.h"
@@ -217,6 +218,19 @@ void AGrimVaultGameModeBase::ClearEnemies()
 			if (IsValid(Pool))
 			{
 				Pool->Destroy();
+			}
+		}
+
+		TArray<AGrimVaultElementalStrikeWave*> Waves;
+		for (TActorIterator<AGrimVaultElementalStrikeWave> It(World); It; ++It)
+		{
+			Waves.Add(*It);
+		}
+		for (AGrimVaultElementalStrikeWave* Wave : Waves)
+		{
+			if (IsValid(Wave))
+			{
+				Wave->Destroy();
 			}
 		}
 	}

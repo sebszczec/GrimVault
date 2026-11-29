@@ -138,9 +138,14 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	PrimaryAttackAction = NewObject<UInputAction>(this);
 	PrimaryAttackAction->ValueType = EInputActionValueType::Boolean;
 
+	ElementalStrikeAction = NewObject<UInputAction>(this);
+	ElementalStrikeAction->ValueType = EInputActionValueType::Boolean;
+
 	InputContext = NewObject<UInputMappingContext>(this);
 	InputContext->MapKey(PrimaryAttackAction, EKeys::LeftMouseButton);
 	InputContext->MapKey(PrimaryAttackAction, EKeys::Gamepad_FaceButton_Left);
+	InputContext->MapKey(ElementalStrikeAction, EKeys::One);
+	InputContext->MapKey(ElementalStrikeAction, EKeys::Gamepad_RightTrigger);
 
 	if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer()))
 	{
@@ -150,6 +155,7 @@ void AGrimVaultPlayerController::SetupInputComponent()
 	UEnhancedInputComponent* Input = CastChecked<UEnhancedInputComponent>(InputComponent);
 	// Triggered fires every frame while held, so holding LMB keeps queueing swings.
 	Input->BindAction(PrimaryAttackAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnPrimaryAttack);
+	Input->BindAction(ElementalStrikeAction, ETriggerEvent::Triggered, this, &AGrimVaultPlayerController::OnElementalStrike);
 }
 
 bool AGrimVaultPlayerController::InputKey(const FInputKeyEventArgs& Params)
@@ -361,6 +367,17 @@ void AGrimVaultPlayerController::OnPrimaryAttack()
 	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
 	{
 		Hero->Attack(Hero->FindAttackTarget());
+	}
+}
+
+void AGrimVaultPlayerController::OnElementalStrike()
+{
+	if (AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn()))
+	{
+		const FVector Target = Hero->CanAffordElementalStrike()
+			? Hero->FindElementalStrikeTarget()
+			: Hero->FindAttackTarget();
+		Hero->ElementalStrike(Target);
 	}
 }
 

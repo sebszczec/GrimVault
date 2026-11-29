@@ -20,6 +20,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GrimVaultDoor.h"
+#include "GrimVaultElementalStrikeWave.h"
 #include "GrimVaultEnemy.h"
 #include "GrimVaultGameModeBase.h"
 #include "GrimVaultHeroAnimInstance.h"
@@ -322,6 +323,7 @@ bool AGrimVaultCharacter::ApplyDamage(float Amount, AActor* InstigatorActor, EGr
 void AGrimVaultCharacter::Die()
 {
 	bAttackQueued = false;
+	bQueuedAttackElemental = false;
 	bDodgeQueued = false;
 	DodgeChainCount = 0;
 
@@ -329,6 +331,7 @@ void AGrimVaultCharacter::Die()
 	if (bAttacking)
 	{
 		bAttacking = false;
+		bCurrentAttackElemental = false;
 		SetAttackEffects(false);
 		if (AnimInstance && AttackMontage)
 		{
@@ -363,8 +366,10 @@ void AGrimVaultCharacter::Revive()
 	Mana = MaxMana;
 	LastDamagedTime = -1000.0;
 	bAttacking = false;
+	bCurrentAttackElemental = false;
 	bAttackHitApplied = false;
 	bAttackQueued = false;
+	bQueuedAttackElemental = false;
 	bDodging = false;
 	bDodgeQueued = false;
 	DodgeChainCount = 0;
@@ -720,11 +725,19 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 		if (AnimInstance && Length > 0.0f && (AnimInstance->Montage_GetPosition(AttackMontage) / Length) >= AttackHitFraction)
 		{
 			bAttackHitApplied = true;
-			PerformAttackHit();
+			if (bCurrentAttackElemental)
+			{
+				PerformElementalStrikeHit();
+			}
+			else
+			{
+				PerformAttackHit();
+			}
 		}
 	}
 
-	const float Intensity = CurrentWeapon ? CurrentWeapon->AttackLightIntensity : 0.0f;
+	const float BaseIntensity = CurrentWeapon ? CurrentWeapon->AttackLightIntensity : 0.0f;
+	const float Intensity = BaseIntensity * (bCurrentAttackElemental ? 1.8f : 1.0f);
 	WeaponLightFade = FMath::FInterpConstantTo(WeaponLightFade, bAttackEffectsOn ? 1.0f : 0.0f, DeltaSeconds,
 		bAttackEffectsOn ? WeaponLightFadeIn : WeaponLightFadeOut);
 	const bool bLit = WeaponLightFade > 0.0f && Intensity > 0.0f;
@@ -746,6 +759,16 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 
 void AGrimVaultCharacter::Attack(const FVector& Target)
 {
+	RequestAttack(Target, false);
+}
+
+void AGrimVaultCharacter::ElementalStrike(const FVector& Target)
+{
+	RequestAttack(Target, true);
+}
+
+void AGrimVaultCharacter::RequestAttack(const FVector& Target, bool bRequestElemental)
+{
 	if (!IsAlive())
 	{
 		return;
@@ -756,6 +779,7 @@ void AGrimVaultCharacter::Attack(const FVector& Target)
 		if (!bFlying)
 		{
 			bAttackQueued = true;
+			bQueuedAttackElemental = bRequestElemental;
 			QueuedAttackTarget = Target;
 		}
 		return;
@@ -767,6 +791,7 @@ void AGrimVaultCharacter::Attack(const FVector& Target)
 		if (AnimInstance && Length > 0.0f && AnimInstance->Montage_GetPosition(AttackMontage) / Length >= AttackBufferStart)
 		{
 			bAttackQueued = true;
+			bQueuedAttackElemental = bRequestElemental;
 			QueuedAttackTarget = Target;
 		}
 		return;
@@ -781,6 +806,12 @@ void AGrimVaultCharacter::Attack(const FVector& Target)
 		return;
 	}
 
+	const bool bUseElemental = bRequestElemental && CanAffordElementalStrike();
+	if (bUseElemental)
+	{
+		ModifyMana(-ElementalStrikeManaCost);
+	}
+
 	GetCharacterMovement()->StopMovementImmediately();
 	FVector ToTarget = Target - GetActorLocation();
 	ToTarget.Z = 0.0;
@@ -792,6 +823,7 @@ void AGrimVaultCharacter::Attack(const FVector& Target)
 	AttackMontage = AnimInstance->PlaySlotAnimationAsDynamicMontage(
 		Anim, FAnimSlotGroup::DefaultSlotName, 0.1f, 0.2f, CurrentWeapon->AttackPlayRate * Stats->GetAttackSpeed() * GetEmpowerAttackSpeedMult());
 	bAttacking = AttackMontage != nullptr;
+	bCurrentAttackElemental = bAttacking && bUseElemental;
 	bAttackHitApplied = false;
 	if (bAttacking)
 	{
@@ -852,7 +884,9 @@ void AGrimVaultCharacter::StartDodge(const FVector& Target, bool bFromBuffer)
 	if (bAttacking)
 	{
 		bAttacking = false;
+		bCurrentAttackElemental = false;
 		bAttackQueued = false;
+		bQueuedAttackElemental = false;
 		SetAttackEffects(false);
 		if (AttackMontage)
 		{
@@ -924,9 +958,11 @@ void AGrimVaultCharacter::FinishDodge(bool bApplyCooldown)
 	if (bAttackQueued)
 	{
 		bAttackQueued = false;
+		const bool bNextElemental = bQueuedAttackElemental;
+		bQueuedAttackElemental = false;
 		if (!bFlying && IsAlive())
 		{
-			Attack(QueuedAttackTarget);
+			RequestAttack(QueuedAttackTarget, bNextElemental);
 		}
 	}
 }
@@ -1038,6 +1074,16 @@ bool AGrimVaultCharacter::GetAimPoint(FVector& OutPoint) const
 
 FVector AGrimVaultCharacter::FindAttackTarget() const
 {
+	return FindTargetInCone(AutoAimRange, AutoAimHalfAngle, 190.0f);
+}
+
+FVector AGrimVaultCharacter::FindElementalStrikeTarget() const
+{
+	return FindTargetInCone(ElementalStrikeRange, 22.0f, 0.0f);
+}
+
+FVector AGrimVaultCharacter::FindTargetInCone(float Range, float HalfAngleDeg, float CloseSnapRadius) const
+{
 	const FVector HeroLoc = GetActorLocation();
 	// Aim at the cursor; the hero's own facing lags behind it while turning.
 	FVector Forward2D = GetActorForwardVector().GetSafeNormal2D();
@@ -1060,8 +1106,14 @@ FVector AGrimVaultCharacter::FindAttackTarget() const
 		return HeroLoc + Forward2D * 10000.0;
 	}
 
-	const double CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(AutoAimHalfAngle));
+	const double CosHalfAngle = FMath::Cos(FMath::DegreesToRadians(HalfAngleDeg));
 	const FVector TraceStart = HeroLoc + FVector(0.0, 0.0, 40.0);
+	FCollisionQueryParams Query(SCENE_QUERY_STAT(FindTargetInCone), false);
+	for (TActorIterator<APawn> It(World); It; ++It)
+	{
+		Query.AddIgnoredActor(*It);
+	}
+
 	double BestDist = TNumericLimits<double>::Max();
 	FVector BestTarget = HeroLoc + Forward2D * 10000.0;
 
@@ -1075,16 +1127,22 @@ FVector AGrimVaultCharacter::FindAttackTarget() const
 		FVector ToEnemy = Enemy->GetActorLocation() - HeroLoc;
 		ToEnemy.Z = 0.0;
 		const double Dist = ToEnemy.Size();
-		if (Dist > AutoAimRange)
+		if (Dist > Range)
 		{
 			continue;
 		}
-		if (Dist > 190.0 && FVector::DotProduct(Forward2D, ToEnemy / Dist) < CosHalfAngle)
+		if (Dist > CloseSnapRadius && Dist > UE_KINDA_SMALL_NUMBER
+			&& FVector::DotProduct(Forward2D, ToEnemy / Dist) < CosHalfAngle)
 		{
 			continue;
 		}
 		const FVector TraceEnd = Enemy->GetActorLocation() + FVector(0.0, 0.0, 40.0);
 		if (IsBlockedByClosedDoor(World, TraceStart, TraceEnd))
+		{
+			continue;
+		}
+		FHitResult Hit;
+		if (World->LineTraceSingleByChannel(Hit, TraceStart, TraceEnd, ECC_Visibility, Query))
 		{
 			continue;
 		}
@@ -1180,6 +1238,25 @@ void AGrimVaultCharacter::PerformAttackHit()
 	}
 }
 
+void AGrimVaultCharacter::PerformElementalStrikeHit()
+{
+	UWorld* World = GetWorld();
+	const float BaseWaveDamage = GetElementalStrikeDamage() * GetEmpowerDamageMult();
+	if (!World || BaseWaveDamage <= 0.0f)
+	{
+		return;
+	}
+
+	const FVector Direction = GetActorForwardVector().GetSafeNormal2D();
+	const FTransform SpawnTransform(Direction.Rotation(), GetActorLocation());
+	if (AGrimVaultElementalStrikeWave* Wave = World->SpawnActorDeferred<AGrimVaultElementalStrikeWave>(
+		AGrimVaultElementalStrikeWave::StaticClass(), SpawnTransform, this, this, ESpawnActorCollisionHandlingMethod::AlwaysSpawn))
+	{
+		Wave->Configure(this, Direction, BaseWaveDamage, ElementalStrikeRange, ElementalStrikeHalfAngle, ElementalStrikeDuration);
+		Wave->FinishSpawning(SpawnTransform);
+	}
+}
+
 void AGrimVaultCharacter::OnMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted)
 {
 	if (Montage == AttackMontage)
@@ -1187,17 +1264,27 @@ void AGrimVaultCharacter::OnMontageBlendingOut(UAnimMontage* Montage, bool bInte
 		if (!bInterrupted && !bAttackHitApplied && !bDodging)
 		{
 			bAttackHitApplied = true;
-			PerformAttackHit();
+			if (bCurrentAttackElemental)
+			{
+				PerformElementalStrikeHit();
+			}
+			else
+			{
+				PerformAttackHit();
+			}
 		}
 		bAttacking = false;
+		bCurrentAttackElemental = false;
 		AttackMontage = nullptr;
 		SetAttackEffects(false);
 		if (bAttackQueued)
 		{
 			bAttackQueued = false;
+			const bool bNextElemental = bQueuedAttackElemental;
+			bQueuedAttackElemental = false;
 			if (!bDodging && IsAlive())
 			{
-				Attack(QueuedAttackTarget);
+				RequestAttack(QueuedAttackTarget, bNextElemental);
 			}
 		}
 	}
@@ -1265,8 +1352,8 @@ void AGrimVaultCharacter::CreateInput()
 	MapMove(EKeys::D, false, false);
 	MapMove(EKeys::A, false, true);
 
-	// Xbox layout: left stick walks (X = right, Y = up, like the keys above); the right stick aims, attack and
-	// dodge live on the controller (RT / X attack, RB / B roll).
+	// Xbox layout: left stick walks (X = right, Y = up, like the keys above); the right stick aims,
+	// Elemental Strike is RT, Sword Attack is X, Roll Dodge is B.
 	UInputModifierDeadZone* StickDeadZone = NewObject<UInputModifierDeadZone>(this);
 	StickDeadZone->LowerThreshold = GamepadDeadZone;
 	InputContext->MapKey(MoveAction, EKeys::Gamepad_Left2D).Modifiers.Add(StickDeadZone);

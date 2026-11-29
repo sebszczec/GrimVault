@@ -87,6 +87,12 @@ public:
 	FVector FindAttackTarget() const;
 
 	/**
+	 * Returns the nearest alive enemy in a narrow 22-degree cone up to ElementalStrikeRange along the aim direction,
+	 * or a far point in that direction if none.
+	 */
+	FVector FindElementalStrikeTarget() const;
+
+	/**
 	 * Returns the current normalized 2D movement direction from WASD keys or the left stick in camera space,
 	 * or zero if there is no movement input.
 	 */
@@ -98,11 +104,27 @@ public:
 	 */
 	void Attack(const FVector& Target);
 
+	/**
+	 * Elemental Strike: consumes Mana to extend the sword swing with an expanding lightning wave.
+	 * Falls back to a regular Attack if Mana is below ElementalStrikeManaCost.
+	 */
+	void ElementalStrike(const FVector& Target);
+
 	/** Performs a physical roll dodge towards Target, cancelling an active swing if needed. */
 	void Dodge(const FVector& Target);
 
 	/** True from the start of an attack until it starts blending out; the hero does not walk meanwhile. */
 	bool IsAttacking() const { return bAttacking; }
+
+	/** True while the active swing is an Elemental Strike. */
+	bool IsElementalStriking() const { return bAttacking && bCurrentAttackElemental; }
+
+	bool CanAffordElementalStrike() const { return Mana >= ElementalStrikeManaCost; }
+	float GetElementalStrikeManaCost() const { return ElementalStrikeManaCost; }
+	float GetElementalStrikeDamageMultiplier() const { return ElementalStrikeDamageMultiplier; }
+	float GetElementalStrikeRange() const { return ElementalStrikeRange; }
+	static float ComputeElementalStrikeDamage(float PhysicalDamage, float Multiplier) { return FMath::Max(0.0f, PhysicalDamage * Multiplier); }
+	float GetElementalStrikeDamage() const { return ComputeElementalStrikeDamage(GetDamage(), ElementalStrikeDamageMultiplier); }
 
 	/** True while performing a roll dodge montage. */
 	bool IsDodging() const { return bDodging; }
@@ -183,7 +205,10 @@ protected:
 
 private:
 	void CreateInput();
+	FVector FindTargetInCone(float Range, float HalfAngleDeg, float CloseSnapRadius) const;
+	void RequestAttack(const FVector& Target, bool bRequestElemental);
 	void PerformAttackHit();
+	void PerformElementalStrikeHit();
 	void StartDodge(const FVector& Target, bool bFromBuffer);
 	/** Grants a timed damage / attack-speed bonus; a stronger active bonus is never replaced by a weaker one. */
 	void GrantEmpower(float Duration, float DamageMult, float AttackSpeedMult);
@@ -303,6 +328,22 @@ private:
 	UPROPERTY(EditAnywhere, Category = "Combat", meta = (ClampMin = "5.0", ClampMax = "180.0"))
 	float AutoAimHalfAngle = 60.0f;
 
+	/** Mana cost, damage multiplier (on top of physical damage), and wave geometry for Elemental Strike. */
+	UPROPERTY(EditAnywhere, Category = "Combat|ElementalStrike", meta = (ClampMin = "0.0"))
+	float ElementalStrikeManaCost = 20.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Combat|ElementalStrike", meta = (ClampMin = "0.1"))
+	float ElementalStrikeDamageMultiplier = 1.5f;
+
+	UPROPERTY(EditAnywhere, Category = "Combat|ElementalStrike", meta = (ClampMin = "150.0"))
+	float ElementalStrikeRange = 920.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Combat|ElementalStrike", meta = (ClampMin = "10.0", ClampMax = "120.0"))
+	float ElementalStrikeHalfAngle = 45.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Combat|ElementalStrike", meta = (ClampMin = "0.05"))
+	float ElementalStrikeDuration = 0.55f;
+
 	/** Roll dodge montage clip played on RMB. */
 	UPROPERTY(EditAnywhere, Category = "Dodge")
 	TObjectPtr<UAnimSequenceBase> DodgeAnim;
@@ -379,8 +420,10 @@ private:
 
 	float CurrentDirectionalSpeedMultiplier = 1.0f;
 	bool bAttacking = false;
+	bool bCurrentAttackElemental = false;
 	bool bAttackHitApplied = false;
 	bool bAttackQueued = false;
+	bool bQueuedAttackElemental = false;
 	bool bAttackEffectsOn = false;
 	bool bDodging = false;
 	bool bDodgeQueued = false;
