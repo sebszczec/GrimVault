@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "GrimVaultStairs.generated.h"
 
+class UPointLightComponent;
 class UStaticMesh;
 class UStaticMeshComponent;
 
@@ -15,7 +16,7 @@ class UStaticMeshComponent;
  * and the loader turns its X axis to the first walkable side (+X, -X, +Y, -Y). The model is turned MeshYaw
  * from that axis, so the bottom step faces GetFootDirection().
  *
- * The model covers its cell and the ones around it (box collision), so the pathfinder blocks the cells under
+ * The model covers its cell and the ones around it (box collision), so the pathfinder blocks the cells inside
  * GetFootprint() and the game mode starts the player on the first cell past it that the bottom step faces.
  * SM_Cathedral_StairsUp is built by ue_build_prop.py.
  */
@@ -44,6 +45,23 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Stairs")
 	float MeshYaw = -90.0f;
 
+	/** Faint cold light drifting down from the surface at the top of the flight (disabled on StairsDown). */
+	UPROPERTY(EditAnywhere, Category = "Stairs")
+	FLinearColor SurfaceLightColor = FLinearColor(0.55f, 0.72f, 1.0f);
+
+	UPROPERTY(EditAnywhere, Category = "Stairs", meta = (ClampMin = "0.0"))
+	float SurfaceLightIntensity = 18.0f;
+
+	UPROPERTY(EditAnywhere, Category = "Stairs", meta = (ClampMin = "1.0"))
+	float SurfaceLightRadius = 620.0f;
+
+	/** Offset in Mesh local space (stairs climb towards -X). */
+	UPROPERTY(EditAnywhere, Category = "Stairs")
+	FVector SurfaceLightOffset = FVector(-180.0f, 0.0f, 430.0f);
+
 	UPROPERTY(VisibleAnywhere, Category = "Stairs")
 	TObjectPtr<UStaticMeshComponent> Mesh;
+
+	UPROPERTY(VisibleAnywhere, Category = "Stairs")
+	TObjectPtr<UPointLightComponent> SurfaceLight;
 };

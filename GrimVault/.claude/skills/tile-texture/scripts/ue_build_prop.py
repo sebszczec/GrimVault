@@ -19,6 +19,8 @@ EditorStaticMeshLibrary's collision calls do nothing in the commandlet, so the s
 text through unreal.GrimVaultEditorTools (the GrimVault module must be built).
 """
 import argparse
+import os
+import stat
 import sys
 
 import unreal
@@ -35,6 +37,11 @@ parser.add_argument("--slot-material", action="append", default=[], metavar="SLO
                     help="material for another slot of the FBX, e.g. Shaft=/Game/.../MI_Cathedral_Wall_Plain")
 parser.add_argument("--collision-radius", type=float,
                     help="capsule radius in uu instead of the fitted one, e.g. to keep a neighbouring cell free")
+parser.add_argument("--tint", help="overall Color tint as R,G,B")
+parser.add_argument("--roughness-scale", type=float, help="set RoughnessScale on the instance")
+parser.add_argument("--normal-strength", type=float, help="set NormalStrength on the instance")
+parser.add_argument("--ground-grime-height", type=float, help="set GroundGrimeHeight on the instance")
+parser.add_argument("--macro-strength", type=float, help="set MacroStrength on the instance")
 args = parser.parse_args(sys.argv[1:])
 
 PROJECT = unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_dir())
@@ -42,6 +49,21 @@ SRC = f"{PROJECT}Dungeon/Art/{args.theme}/{args.prop}"
 BASE = f"/Game/Dungeon/{args.theme}/{args.prop}"
 NAME = f"{args.theme}_{args.prop}"
 MASTER = f"M_{NAME}"
+
+
+def make_writable(folder):
+    if not os.path.isdir(folder):
+        return
+    for name in os.listdir(folder):
+        path = os.path.join(folder, name)
+        if os.path.isfile(path):
+            os.chmod(path, os.stat(path).st_mode | stat.S_IWRITE)
+
+
+make_writable(os.path.join(
+    unreal.Paths.convert_relative_path_to_full(unreal.Paths.project_content_dir()),
+    "Dungeon", args.theme, args.prop,
+))
 
 asset_tools = unreal.AssetToolsHelpers.get_asset_tools()
 lib = unreal.MaterialEditingLibrary
@@ -124,6 +146,28 @@ def multiply(mat, a, a_out, b, x, y):
     return node
 
 
+FLOAT1 = unreal.CustomMaterialOutputType.CMOT_FLOAT1
+FLOAT3 = unreal.CustomMaterialOutputType.CMOT_FLOAT3
+
+
+def custom(mat, desc, code, inputs, output_type, x, y):
+    """HLSL Custom node; `inputs` is a list of (pin name, source expression, source output)."""
+    node = lib.create_material_expression(mat, unreal.MaterialExpressionCustom, x, y)
+    node.set_editor_property("description", desc)
+    node.set_editor_property("code", code)
+    node.set_editor_property("output_type", output_type)
+    pins = []
+    for name, _, _ in inputs:
+        pin = unreal.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    node.set_editor_property("inputs", pins)
+    for name, src, out in inputs:
+        if not lib.connect_material_expressions(src, out, node, name):
+            raise RuntimeError(f"{desc}: pin not connected: {name}")
+    return node
+
+
 def build_master():
     mat = asset_tools.create_asset(MASTER, BASE, unreal.Material, unreal.MaterialFactoryNew())
     samplers = {}
@@ -134,32 +178,90 @@ def build_master():
         node.set_editor_property("sampler_type", sampler_type)
         samplers[suffix] = node
 
+    world = lib.create_material_expression(mat, unreal.MaterialExpressionWorldPosition, -1100, 650)
+    grime_height = scalar(mat, "GroundGrimeHeight", 0.0, -900, 750)
+
     color = lib.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, -600, -450)
     color.set_editor_property("parameter_name", "Color")
     color.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
-    lib.connect_material_property(multiply(mat, samplers["D"], "RGB", color, -350, -350), "",
-                                  unreal.MaterialProperty.MP_BASE_COLOR)
-    lib.connect_material_property(samplers["N"], "RGB", unreal.MaterialProperty.MP_NORMAL)
+    tinted = multiply(mat, samplers["D"], "RGB", color, -420, -350)
+
+    prop_shade = custom(mat, "PropShade", "\n".join([
+        "float2 q = float2(P.x + P.y * 1.31, P.z * 0.7) / MacroScale;",
+        "float2 i = floor(q), f = frac(q);",
+        "float2 u = f * f * (3.0 - 2.0 * f);",
+        "#define H(c) frac(sin(dot(c, float2(127.1, 311.7))) * 43758.5453)",
+        "float n1 = lerp(lerp(H(i), H(i + float2(1, 0)), u.x), lerp(H(i + float2(0, 1)), H(i + 1), u.x), u.y);",
+        "q = q * 2.4 + float2(7.3, -3.1);",
+        "i = floor(q); f = frac(q); u = f * f * (3.0 - 2.0 * f);",
+        "float n2 = lerp(lerp(H(i), H(i + float2(1, 0)), u.x), lerp(H(i + float2(0, 1)), H(i + 1), u.x), u.y);",
+        "#undef H",
+        "float macro = n1 * 0.65 + n2 * 0.35;",
+        "float grime = (GrimeHeight > 0.001) ? lerp(GrimeMin, 1.0, smoothstep(0.0, max(1.0, GrimeHeight + (macro - 0.5) * 35.0), P.z)) : 1.0;",
+        "float macroShade = lerp(1.0 - MacroStrength, 1.0 + MacroStrength * 0.75, macro);",
+        "return grime * macroShade;",
+    ]), [
+        ("P", world, ""),
+        ("GrimeHeight", grime_height, ""),
+        ("GrimeMin", scalar(mat, "GroundGrimeMin", 0.52, -900, 850), ""),
+        ("MacroScale", scalar(mat, "MacroScale", 500.0, -900, 950), ""),
+        ("MacroStrength", scalar(mat, "MacroStrength", 0.0, -900, 1050), ""),
+    ], FLOAT1, -500, 750)
+    shaded = multiply(mat, tinted, "", prop_shade, -220, -350)
+    lib.connect_material_property(shaded, "", unreal.MaterialProperty.MP_BASE_COLOR)
+
+    prop_normal = custom(
+        mat,
+        "PropNormal",
+        "return normalize(float3(N.x * Strength, N.y * Strength, max(N.z, 0.001)));",
+        [("N", samplers["N"], "RGB"), ("Strength", scalar(mat, "NormalStrength", 1.0, -600, 50), "")],
+        FLOAT3,
+        -350,
+        0,
+    )
+    lib.connect_material_property(prop_normal, "", unreal.MaterialProperty.MP_NORMAL)
     lib.connect_material_property(multiply(mat, samplers["MR"], "B", scalar(mat, "MetallicScale", 1.0, -600, 250), -350, 250), "",
                                   unreal.MaterialProperty.MP_METALLIC)
-    lib.connect_material_property(multiply(mat, samplers["MR"], "G", scalar(mat, "RoughnessScale", 1.0, -600, 400), -350, 400), "",
-                                  unreal.MaterialProperty.MP_ROUGHNESS)
+
+    prop_rough = custom(
+        mat,
+        "PropRough",
+        "\n".join([
+            "float damp = (GrimeHeight > 0.001) ? lerp(DampScale, 1.0, smoothstep(0.0, GrimeHeight, P.z)) : 1.0;",
+            "return saturate(R * Scale * damp);",
+        ]),
+        [
+            ("R", samplers["MR"], "G"),
+            ("Scale", scalar(mat, "RoughnessScale", 1.0, -600, 400), ""),
+            ("P", world, ""),
+            ("GrimeHeight", grime_height, ""),
+            ("DampScale", scalar(mat, "GroundDampRoughScale", 0.78, -600, 500), ""),
+        ],
+        FLOAT1,
+        -350,
+        400,
+    )
+    lib.connect_material_property(prop_rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
 
     # Meshy has no emissive map: red, saturated texels (ember cracks, sigils, a glowing pit) glow instead.
-    glow = lib.create_material_expression(mat, unreal.MaterialExpressionCustom, -350, -650)
-    glow.set_editor_property("description", "RedGlow")
-    glow.set_editor_property("code", "float m = saturate((C.r - max(C.g, C.b)) * Sharpness - 0.1);\nreturn C * m * Strength;")
-    glow.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
-    pins = []
-    for name in ("C", "Strength", "Sharpness"):
-        pin = unreal.CustomInput()
-        pin.set_editor_property("input_name", name)
-        pins.append(pin)
-    glow.set_editor_property("inputs", pins)
-    lib.connect_material_expressions(samplers["D"], "RGB", glow, "C")
-    lib.connect_material_expressions(scalar(mat, "EmissiveStrength", 0.0, -600, -650), "", glow, "Strength")
-    lib.connect_material_expressions(scalar(mat, "EmissiveSharpness", 4.0, -600, -550), "", glow, "Sharpness")
+    glow = custom(
+        mat,
+        "RedGlow",
+        "float m = saturate((C.r - max(C.g, C.b)) * Sharpness - 0.1);\nreturn C * m * Strength;",
+        [
+            ("C", samplers["D"], "RGB"),
+            ("Strength", scalar(mat, "EmissiveStrength", 0.0, -600, -650), ""),
+            ("Sharpness", scalar(mat, "EmissiveSharpness", 4.0, -600, -550), ""),
+        ],
+        FLOAT3,
+        -350,
+        -650,
+    )
     lib.connect_material_property(glow, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    try:
+        mat.set_editor_property("used_with_nanite", True)
+    except Exception:
+        pass
     lib.recompile_material(mat)
     eal.save_loaded_asset(mat)
     return mat
@@ -180,8 +282,18 @@ else:
 lib.set_material_instance_parent(mi, master)
 for suffix, (_, _, param, _) in MAPS.items():
     lib.set_material_instance_texture_parameter_value(mi, param, textures[suffix])
-if args.emissive is not None:
-    lib.set_material_instance_scalar_parameter_value(mi, "EmissiveStrength", args.emissive)
+if args.tint:
+    rgb = [float(c) for c in args.tint.split(",")]
+    lib.set_material_instance_vector_parameter_value(mi, "Color", unreal.LinearColor(*rgb, 1))
+for param, val in [
+    ("EmissiveStrength", args.emissive),
+    ("RoughnessScale", args.roughness_scale),
+    ("NormalStrength", args.normal_strength),
+    ("GroundGrimeHeight", args.ground_grime_height),
+    ("MacroStrength", args.macro_strength),
+]:
+    if val is not None:
+        lib.set_material_instance_scalar_parameter_value(mi, param, val)
 eal.save_loaded_asset(mi)
 
 mesh.set_material(0, mi)
