@@ -30,8 +30,8 @@ public:
 	/** Turns toward Target, stops movement, and plays AttackAnim as a dynamic montage. */
 	virtual void StartAttack(AActor* Target);
 
-	/** Applies damage, provokes AI if still alive, and triggers Die() at 0 HP. */
-	virtual void ApplyDamage(float Amount, AActor* InstigatorActor = nullptr);
+	/** Applies damage, provokes AI if still alive, and triggers Die() at 0 HP. bCrit only styles the damage number. */
+	virtual void ApplyDamage(float Amount, AActor* InstigatorActor = nullptr, bool bCrit = false);
 
 	/** Plays DeathAnim, disables movement & capsule collision, and stops AI. */
 	virtual void Die();

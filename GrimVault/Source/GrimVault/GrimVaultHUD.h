@@ -11,6 +11,16 @@ class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UTexture2D;
 
+/** Look of a floating damage number. */
+enum class EGrimVaultDamageNumber : uint8
+{
+	EnemyHit,
+	EnemyCrit,
+	HeroHit,
+	/** Repeated fire damage on the hero; quick successive ticks are summed into one number. */
+	HeroDot
+};
+
 /**
  * Canvas HUD, no widget assets: FPS counter (top-left), explored minimap (top-right),
  * and a demonic Diablo-style bottom action dock (Health orb on the left with always-on HP readout,
@@ -26,6 +36,13 @@ public:
 	AGrimVaultHUD();
 
 	virtual void DrawHUD() override;
+
+	/**
+	 * Shows a floating damage number rising from Anchor (world space) on the first player's HUD.
+	 * The position is copied, so the number outlives Target; Target only matches HeroDot ticks to merge.
+	 */
+	static void AddDamageNumber(const UObject* WorldContext, const FVector& Anchor, float Amount,
+		EGrimVaultDamageNumber Kind, const AActor* Target);
 
 protected:
 	virtual void BeginPlay() override;
@@ -53,8 +70,23 @@ private:
 		FVector2D RightChainSize = FVector2D::ZeroVector;
 	};
 
+	struct FDamageNumber
+	{
+		FVector Anchor = FVector::ZeroVector;
+		TWeakObjectPtr<const AActor> Target;
+		/** World times: first hit (merge window limit) and last hit (animation start). */
+		double CreatedTime = 0.0;
+		double UpdatedTime = 0.0;
+		/** Unrounded sum, so small ticks add up correctly. */
+		float Amount = 0.0f;
+		/** Horizontal screen offset at 1080p, so numbers do not stack exactly. */
+		float JitterX = 0.0f;
+		EGrimVaultDamageNumber Kind = EGrimVaultDamageNumber::EnemyHit;
+	};
+
 	FActionBarLayout ComputeActionBarLayout(float ViewportW, float ViewportH) const;
 	void DrawEnemyHealthBars(float Scale);
+	void DrawDamageNumbers(float Scale);
 	void DrawDeathOverlay(float Scale);
 	void DrawFps(float Scale);
 	void DrawMinimap(float Scale);
@@ -121,6 +153,9 @@ private:
 	TSet<FIntPoint> TorchCells;
 	TSet<FIntPoint> StairsCells;
 	TSet<FIntPoint> PitCells;
+
+	/** Live floating damage numbers, oldest first. */
+	TArray<FDamageNumber> DamageNumbers;
 
 	/** Smooth trailing drain indicators for HP and Mana orbs (0..1). */
 	float HealthTrail = 1.0f;

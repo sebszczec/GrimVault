@@ -23,6 +23,7 @@
 #include "GrimVaultEnemy.h"
 #include "GrimVaultGameModeBase.h"
 #include "GrimVaultHeroAnimInstance.h"
+#include "GrimVaultHUD.h"
 #include "GrimVaultPlayerController.h"
 #include "GrimVaultWeaponData.h"
 #include "InputAction.h"
@@ -301,6 +302,10 @@ bool AGrimVaultCharacter::ApplyDamage(float Amount, AActor* InstigatorActor, EGr
 	{
 		LastDamagedTime = World->GetTimeSeconds();
 	}
+	// Both fire sources (lava pool, golem stream) are repeated ticks.
+	const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 96.0f;
+	AGrimVaultHUD::AddDamageNumber(this, GetActorLocation() + FVector(0.0, 0.0, HalfHeight + 20.0f), Amount,
+		DamageType == EGrimVaultDamageType::Fire ? EGrimVaultDamageNumber::HeroDot : EGrimVaultDamageNumber::HeroHit, this);
 	UE_LOG(LogTemp, Log, TEXT("Hero took %.1f damage from %s (Life: %.1f / %.1f)"),
 		Amount,
 		InstigatorActor ? *InstigatorActor->GetName() : TEXT("Unknown"),
@@ -1169,7 +1174,7 @@ void AGrimVaultCharacter::PerformAttackHit()
 
 		bool bCrit = false;
 		const float HitDamage = RollHitDamage(bCrit);
-		Enemy->ApplyDamage(HitDamage, this);
+		Enemy->ApplyDamage(HitDamage, this, bCrit);
 		UE_LOG(LogTemp, Log, TEXT("Hero hit %s for %.1f damage%s (Life: %.1f / %.1f)"),
 			*Enemy->GetDisplayName().ToString(), HitDamage, bCrit ? TEXT(" (CRIT)") : TEXT(""), Enemy->GetHealth(), Enemy->GetMaxHealth());
 	}

@@ -80,6 +80,7 @@ Po powrocie w promień `ArriveDistance` (`60 uu`) od `HomeLocation`, wróg obrac
 - Każdy wróg ma `MaxHealth` i bieżące `Health` (`Life`), inicjalizowane w `BeginPlay()` na `MaxHealth`.
 - **Pasek życia w HUD (`AGrimVaultHUD::DrawEnemyHealthBars`):** nad głową wroga wyświetla się pasek `Life` wraz z nazwą i licznikiem (`HP / MaxHP`), gdy wróg odniósł obrażenia, jest wskazany kursorem myszy lub walczy w zasięgu `1200 uu` od gracza.
 - **Otrzymywanie obrażeń (`ApplyDamage`):** cios gracza (klawisz `1` / slot `1` HUD) lub komenda debugowa odejmuje `Amount` od `Health`. Jeśli wróg żyje, natychmiast przechodzi do pościgu (`NotifyDamaged`); gdy `Health <= 0`, wywołuje `Die()`.
+- **Liczba obrażeń:** `ApplyDamage` pokazuje nad wrogiem pełną wartość trafienia (`AGrimVaultHUD::AddDamageNumber`), także dla ciosu zabijającego. Parametr `bCrit` zmienia tylko wygląd liczby. `KillAllEnemies` omija `ApplyDamage`, więc liczb nie pokazuje.
 - **Śmierć (`Die()`):**
   1. Zatrzymuje bieżący montaż ataku i włącza `SetDead(true)` w `UGrimVaultEnemyAnimInstance` — płynne przejście (`0.15 s`) do `DeathAnim` (dla FireGolema `A_FireGolem_Dead`) i zatrzymanie pozy na ostatniej klatce.
   2. **Najpierw wyłącza ruch** (`StopMovementImmediately()` + `DisableMovement()`), a dopiero potem ustawia kolizję kapsuły na `NoCollision` (dzięki czemu zwłoki zostają na podłodze, ale nie blokują gracza ani drzwi).

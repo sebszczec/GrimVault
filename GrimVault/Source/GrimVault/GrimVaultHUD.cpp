@@ -43,6 +43,15 @@ namespace
 	constexpr float OrbApertureRatio = 516.0f / 1024.0f;
 	constexpr int32 SkillSlotCount = 5;
 
+	/** Floating damage numbers: seconds on screen after the last hit, and rise in pixels at 1080p. */
+	constexpr double DamageNumberLifetime = 0.9;
+	constexpr float DamageNumberRise = 60.0f;
+	/** HeroDot ticks closer than this are summed (above the lava pool's 0.35 s tick)... */
+	constexpr double DotMergeWindow = 0.45;
+	/** ...for at most this long, then a new number starts. */
+	constexpr double DotMergeMaxAge = 1.0;
+	constexpr int32 MaxDamageNumbers = 64;
+
 	/** Minimap colour of a tile; transparent for tiles not drawn. */
 	FLinearColor TileColor(FName Tile)
 	{
@@ -167,6 +176,7 @@ void AGrimVaultHUD::DrawHUD()
 	}
 	const float Scale = Canvas->ClipY / 1080.0f;
 	DrawEnemyHealthBars(Scale);
+	DrawDamageNumbers(Scale);
 	DrawFps(Scale);
 	DrawMinimap(Scale);
 	DrawActionBar(Scale);
@@ -290,6 +300,115 @@ void AGrimVaultHUD::DrawEnemyHealthBars(float Scale)
 			TextItem.EnableShadow(FLinearColor::Black);
 			Canvas->DrawItem(TextItem);
 		}
+	}
+}
+
+void AGrimVaultHUD::AddDamageNumber(const UObject* WorldContext, const FVector& Anchor, float Amount,
+	EGrimVaultDamageNumber Kind, const AActor* Target)
+{
+	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	const APlayerController* Player = World ? World->GetFirstPlayerController() : nullptr;
+	AGrimVaultHUD* Hud = Player ? Player->GetHUD<AGrimVaultHUD>() : nullptr;
+	if (!Hud || Amount <= 0.0f)
+	{
+		return;
+	}
+	const double Now = World->GetTimeSeconds();
+
+	if (Kind == EGrimVaultDamageNumber::HeroDot)
+	{
+		for (FDamageNumber& Number : Hud->DamageNumbers)
+		{
+			if (Number.Kind == Kind && Number.Target.Get() == Target
+				&& Now - Number.UpdatedTime < DotMergeWindow && Now - Number.CreatedTime < DotMergeMaxAge)
+			{
+				Number.Amount += Amount;
+				Number.UpdatedTime = Now;
+				Number.Anchor = Anchor;
+				return;
+			}
+		}
+	}
+
+	if (Hud->DamageNumbers.Num() >= MaxDamageNumbers)
+	{
+		Hud->DamageNumbers.RemoveAt(0);
+	}
+	FDamageNumber& Number = Hud->DamageNumbers.AddDefaulted_GetRef();
+	Number.Anchor = Anchor;
+	Number.Target = Target;
+	Number.CreatedTime = Now;
+	Number.UpdatedTime = Now;
+	Number.Amount = Amount;
+	Number.JitterX = FMath::FRandRange(-28.0f, 28.0f);
+	Number.Kind = Kind;
+}
+
+void AGrimVaultHUD::DrawDamageNumbers(float Scale)
+{
+	const UWorld* World = GetWorld();
+	UFont* Font = GEngine ? GEngine->GetLargeFont() : nullptr;
+	if (!World || !Font || !Canvas)
+	{
+		return;
+	}
+	const double Now = World->GetTimeSeconds();
+	DamageNumbers.RemoveAll([Now](const FDamageNumber& Number)
+	{
+		return Now - Number.UpdatedTime >= DamageNumberLifetime;
+	});
+
+	for (const FDamageNumber& Number : DamageNumbers)
+	{
+		const FVector Proj = Canvas->Project(Number.Anchor);
+		if (Proj.Z <= 0.0f)
+		{
+			continue;
+		}
+
+		const float Age = static_cast<float>(Now - Number.CreatedTime);
+		// Rise eases out from the first hit; the fade over the last third restarts with every merged tick.
+		const float RiseT = FMath::Clamp(Age / static_cast<float>(DamageNumberLifetime), 0.0f, 1.0f);
+		const float IdleT = static_cast<float>((Now - Number.UpdatedTime) / DamageNumberLifetime);
+		const float Alpha = FMath::Clamp((1.0f - IdleT) * 3.0f, 0.0f, 1.0f);
+
+		FLinearColor Color(0.95f, 0.91f, 0.82f);
+		float TextScale = FMath::Max(1.6f, Scale * 2.3f);
+		// Enemy numbers start above the health bar's name label.
+		float Lift = 30.0f * Scale;
+		bool bCrit = false;
+		switch (Number.Kind)
+		{
+		case EGrimVaultDamageNumber::EnemyCrit:
+			bCrit = true;
+			Color = FLinearColor(1.0f, 0.48f, 0.04f);
+			// Starts oversized and settles quickly.
+			TextScale *= 1.25f + 0.3f * FMath::Max(0.0f, 1.0f - Age / 0.15f);
+			break;
+		case EGrimVaultDamageNumber::HeroHit:
+		case EGrimVaultDamageNumber::HeroDot:
+			Color = FLinearColor(1.0f, 0.07f, 0.04f);
+			Lift = 0.0f;
+			break;
+		default:
+			break;
+		}
+		Color.A = Alpha;
+
+		const FString Value = FString::Printf(TEXT("%d%s"),
+			FMath::Max(1, FMath::RoundToInt(Number.Amount)), bCrit ? TEXT("!") : TEXT(""));
+		float TextW = 0.0f;
+		float TextH = 0.0f;
+		Canvas->TextSize(Font, Value, TextW, TextH, TextScale, TextScale);
+
+		const float Rise = DamageNumberRise * Scale * (1.0f - FMath::Square(1.0f - RiseT));
+		FCanvasTextItem Item(
+			FVector2D(static_cast<float>(Proj.X) + Number.JitterX * Scale - TextW * 0.5f,
+				static_cast<float>(Proj.Y) - Lift - Rise - TextH),
+			FText::FromString(Value), Font, Color);
+		Item.Scale = FVector2D(TextScale);
+		Item.EnableShadow(FLinearColor(0.0f, 0.0f, 0.0f, Alpha), FVector2D(2.0, 2.0));
+		Canvas->DrawItem(Item);
 	}
 }
 
@@ -601,6 +720,7 @@ void AGrimVaultHUD::ResetMap(const ADungeonLevelActor& Dungeon)
 {
 	const FIntPoint Grid = Dungeon.GetGridSize();
 	MapVersion = Dungeon.GetBuildVersion();
+	DamageNumbers.Reset();
 	Explored.Init(0, Grid.X * Grid.Y);
 	TorchCells.Reset();
 	// The loader reports torch cells as walls ("as"), so take them from the torch actors.

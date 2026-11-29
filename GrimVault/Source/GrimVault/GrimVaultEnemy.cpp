@@ -12,6 +12,7 @@
 #include "GrimVaultEnemyAIComponent.h"
 #include "GrimVaultEnemyAnimInstance.h"
 #include "GrimVaultGameModeBase.h"
+#include "GrimVaultHUD.h"
 #include "GrimVaultStatsComponent.h"
 #include "Kismet/GameplayStatics.h"
 
@@ -147,7 +148,7 @@ void AGrimVaultEnemy::OnAttackMontageBlendingOut(UAnimMontage* Montage, bool bIn
 	}
 }
 
-void AGrimVaultEnemy::ApplyDamage(float Amount, AActor* InstigatorActor)
+void AGrimVaultEnemy::ApplyDamage(float Amount, AActor* InstigatorActor, bool bCrit)
 {
 	if (bDead || Amount <= 0.0f)
 	{
@@ -159,6 +160,10 @@ void AGrimVaultEnemy::ApplyDamage(float Amount, AActor* InstigatorActor)
 	{
 		LastDamagedTime = World->GetTimeSeconds();
 	}
+	// Same anchor as the health bar.
+	const float HalfHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 195.0f;
+	AGrimVaultHUD::AddDamageNumber(this, GetActorLocation() + FVector(0.0, 0.0, HalfHeight + 45.0f), Amount,
+		bCrit ? EGrimVaultDamageNumber::EnemyCrit : EGrimVaultDamageNumber::EnemyHit, this);
 	if (Health <= 0.0f)
 	{
 		Die();
