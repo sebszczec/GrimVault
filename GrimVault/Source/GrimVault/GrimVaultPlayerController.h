@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "SGrimVaultCharacterWindow.h"
 #include "GrimVaultPlayerController.generated.h"
 
 class UGrimVaultConsole;
@@ -27,6 +28,13 @@ public:
 
 	/** True once a gamepad was the last device used (until the mouse moves or clicks): the hero aims with the sticks and the cursor hides. */
 	bool IsUsingGamepad() const { return bUsingGamepad; }
+
+	/** Opens the character window on the given tab, or closes it when that tab is already shown. */
+	void ToggleCharacterWindow(EGrimVaultCharacterTab Tab);
+	void CloseCharacterWindow();
+	/** Gives the open window the UI input back (after the console closed on top of it). */
+	void FocusCharacterWindow();
+	bool IsCharacterWindowOpen() const { return CharacterWindow.IsValid(); }
 
 	/** Debug console helpers to test HUD orb fill levels. */
 	UFUNCTION(Exec)
@@ -67,6 +75,7 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void SetupInputComponent() override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 
@@ -78,6 +87,9 @@ private:
 	/** Developer console toggled with the tilde key. */
 	UPROPERTY(Transient)
 	TObjectPtr<UGrimVaultConsole> Console;
+
+	/** Character sheet / equipment window (C, I, gamepad Start); null while closed. */
+	TSharedPtr<SGrimVaultCharacterWindow> CharacterWindow;
 
 	/** Left button / primary slot: the hero attacks towards the cursor with soft auto-aim. */
 	void OnPrimaryAttack();

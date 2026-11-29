@@ -247,13 +247,40 @@ float UGrimVaultStatsComponent::GetFireResist() const
 	return FMath::Clamp(SumFlat(EGrimVaultStat::FireResist) + FireResistPerVitality * Points(EGrimVaultStat::Vitality), 0.0f, MaxReduction);
 }
 
+float UGrimVaultStatsComponent::GetIceResist() const
+{
+	return FMath::Clamp(SumFlat(EGrimVaultStat::IceResist), 0.0f, MaxReduction);
+}
+
+float UGrimVaultStatsComponent::GetLightningResist() const
+{
+	return FMath::Clamp(SumFlat(EGrimVaultStat::LightningResist), 0.0f, MaxReduction);
+}
+
+float UGrimVaultStatsComponent::GetPoisonResist() const
+{
+	return FMath::Clamp(SumFlat(EGrimVaultStat::PoisonResist), 0.0f, MaxReduction);
+}
+
+float UGrimVaultStatsComponent::GetResist(EGrimVaultDamageType Type) const
+{
+	switch (Type)
+	{
+	case EGrimVaultDamageType::Fire: return GetFireResist();
+	case EGrimVaultDamageType::Ice: return GetIceResist();
+	case EGrimVaultDamageType::Lightning: return GetLightningResist();
+	case EGrimVaultDamageType::Poison: return GetPoisonResist();
+	default: return 0.0f;
+	}
+}
+
 float UGrimVaultStatsComponent::ComputeDamageTaken(float RawDamage, EGrimVaultDamageType Type, int32 EnemyLevel) const
 {
 	if (RawDamage <= 0.0f)
 	{
 		return 0.0f;
 	}
-	const float Mitigation = Type == EGrimVaultDamageType::Fire ? GetFireResist() : GetDamageReduction(EnemyLevel);
+	const float Mitigation = Type == EGrimVaultDamageType::Physical ? GetDamageReduction(EnemyLevel) : GetResist(Type);
 	return FMath::Max(1.0f, RawDamage * (1.0f - Mitigation));
 }
 
@@ -263,10 +290,11 @@ FString UGrimVaultStatsComponent::DescribeStats(float RawBaseDamage) const
 		TEXT("Level %d (unspent %d) | STR %.1f DEX %.1f MAG %.1f VIT %.1f\n")
 		TEXT("Life %.1f (regen %.2f/s) | Mana %.1f (regen %.2f/s) | SpellPower x%.2f\n")
 		TEXT("Damage %.1f | Crit %.2f%% x%.2f | AttackSpeed x%.2f | MoveSpeed %+.1f%% | DodgeCooldown x%.2f\n")
-		TEXT("Armor %.1f (-%.1f%% vs level 1) | FireResist %.1f%%"),
+		TEXT("Armor %.1f (-%.1f%% vs level 1) | Resist fire %.1f%% ice %.1f%% lightning %.1f%% poison %.1f%%"),
 		Level, GetUnspentPoints(), GetStrength(), GetDexterity(), GetMagic(), GetVitality(),
 		GetMaxLife(), GetLifeRegen(), GetMaxMana(), GetManaRegen(), GetSpellPower(),
 		ComputeHitDamage(RawBaseDamage), GetCritChance() * 100.0f, GetCritMultiplier(), GetAttackSpeed(),
 		GetMoveSpeedBonus() * 100.0f, GetDodgeCooldownFactor(),
-		GetArmor(), GetDamageReduction(1) * 100.0f, GetFireResist() * 100.0f);
+		GetArmor(), GetDamageReduction(1) * 100.0f, GetFireResist() * 100.0f, GetIceResist() * 100.0f,
+		GetLightningResist() * 100.0f, GetPoisonResist() * 100.0f);
 }

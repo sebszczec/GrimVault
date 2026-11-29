@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
+#include "GrimVaultInventoryComponent.h"
 #include "GrimVaultStatsComponent.h"
 #include "GrimVaultCharacter.generated.h"
 
@@ -155,6 +156,7 @@ public:
 	float GetAttackReach() const { return AttackReach; }
 
 	UGrimVaultStatsComponent* GetStats() const { return Stats; }
+	UGrimVaultInventoryComponent* GetInventory() const { return Inventory; }
 	/** Re-reads MaxHealth, MaxMana, the movement speed bonus and the weapon's modifiers from the stats; keeps the Health/Mana proportions. */
 	void RefreshStats();
 
@@ -236,6 +238,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Stats")
 	TObjectPtr<UGrimVaultStatsComponent> Stats;
+
+	/** Backpack and worn gear; worn items feed their modifiers into Stats. */
+	UPROPERTY(VisibleAnywhere, Category = "Inventory")
+	TObjectPtr<UGrimVaultInventoryComponent> Inventory;
 
 	/** Cached from Stats by RefreshStats(). */
 	UPROPERTY(VisibleAnywhere, Category = "Stats")

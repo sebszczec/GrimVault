@@ -68,7 +68,7 @@ Animacja ruchu przy celowaniu prawą gałką (`AGrimVaultCharacter::IsGamepadAim
   - `EquipWeapon()` automatycznie nakłada/usuwa slot `"Weapon"` z `UGrimVaultWeaponData::MoveSpeedBonusPercent`.
 
 ### Atrybuty i statystyki pochodne (`UGrimVaultStatsComponent`)
-Wszystkie wzory są w jednym miejscu: `GrimVaultStatsComponent.cpp`. Bohater ma 4 atrybuty (**STR, DEX, MAG, VIT**, start `10`), poziom `1–50` i `+5` punktów na poziom (`AllocatePoint`). Bonusy liczone są od punktów ponad start, `P = atrybut − 10`, więc poziom 1 bez sprzętu daje dawny balans (25 dmg, 100 HP, 100 many). Sprzęt dodaje modyfikatory `FGrimVaultStatModifier` (`Flat`, `Pct`, `More`) w nazwanych źródłach (`SetModifiers("Weapon", …)`), a stat końcowy to `(Base + ΣFlat) × (1 + ΣPct) × Π(1 + More)`. `UGrimVaultWeaponData::Modifiers` jest nakładane jako źródło `"Weapon"` przez `EquipWeapon()`.
+Wszystkie wzory są w jednym miejscu: `GrimVaultStatsComponent.cpp`. Bohater ma 4 atrybuty (**STR, DEX, MAG, VIT**, start `10`), poziom `1–50` i `+5` punktów na poziom (`AllocatePoint`). Bonusy liczone są od punktów ponad start, `P = atrybut − 10`, więc poziom 1 bez sprzętu daje dawny balans (25 dmg, 100 HP, 100 many). Sprzęt dodaje modyfikatory `FGrimVaultStatModifier` (`Flat`, `Pct`, `More`) w nazwanych źródłach (`SetModifiers("Weapon", …)`, `Gear_<slot>`; szczegóły w podsekcji „Jak poziom i sprzęt wpływają na charakterystyki”), a stat końcowy to `(Base + ΣFlat) × (1 + ΣPct) × Π(1 + More)`. `UGrimVaultWeaponData::Modifiers` jest nakładane jako źródło `"Weapon"` przez `EquipWeapon()`.
 
 | Statystyka | Wzór bazowy | Poziom 1 |
 |---|---|---|
@@ -85,9 +85,43 @@ Wszystkie wzory są w jednym miejscu: `GrimVaultStatsComponent.cpp`. Bohater ma 
 | Cooldown uniku | `×(1 − min(0.30, 0.2%·P_DEX))` | ×1.0 |
 | Armor | `ΣGear·(1+ΣPct) + P_VIT` | 0 |
 | Odporność na ogień | `ΣGear + 0.3%·P_VIT`, cap 75% | 0% |
+| Odporność na lód | `ΣGear`, cap 75% | 0% |
+| Odporność na błyskawice | `ΣGear`, cap 75% | 0% |
+| Odporność na truciznę | `ΣGear`, cap 75% | 0% |
 
-- **Obrona:** `Reduction = Armor / (Armor + 50 + 15·EnemyLevel)` (cap 75%), `Taken = max(1, Raw·(1 − Reduction))`. Obrażenia `Fire` (kałuże lawy, wymioty golema) omijają Armor i podlegają tylko odporności na ogień. `EnemyLevel` to pole `AGrimVaultEnemy` (domyślnie 1).
-- **Komendy:** `HeroSetStat <STR|DEX|MAG|VIT> <n>`, `HeroSetLevel <n>`, `HeroPrintStats`. Test wzorów: automation test `GrimVault.Stats.Formulas`.
+- **Obrona:** `Reduction = Armor / (Armor + 50 + 15·EnemyLevel)` (cap 75%), `Taken = max(1, Raw·(1 − Reduction))`. Obrażenia żywiołowe (`EGrimVaultDamageType`: `Fire`, `Ice`, `Lightning`, `Poison`) omijają Armor i podlegają tylko odporności na swój żywioł: `Taken = max(1, Raw·(1 − Resist))` (`GetResist(Type)`). Dziś w grze zadają je tylko źródła ognia (kałuże lawy, wymioty golema); lód, błyskawice i trucizna są gotowe pod przyszłych wrogów i pułapki. Odporność na ogień dodatkowo rośnie z VIT, pozostałe pochodzą wyłącznie ze sprzętu. `EnemyLevel` to pole `AGrimVaultEnemy` (domyślnie 1).
+- **Komendy:** `HeroSetStat <STR|DEX|MAG|VIT> <n>`, `HeroSetLevel <n>`, `HeroPrintStats`. Test wzorów: automation test `GrimVault.Stats.Formulas`; test plecaka i punktów: `GrimVault.Inventory.EquipAndLevelUp`.
+
+### Jak poziom i sprzęt wpływają na charakterystyki
+
+**Poziom (`1–50`).** Każdy poziom daje `+5` punktów atrybutów (`AllocatePoint` wydaje 1 punkt na +1 do STR/DEX/MAG/VIT; poziom 50 = 245 punktów) oraz bezpośrednio `+4` życia i `+2` many. Wydane punkty nie przepadają przy obniżeniu poziomu ponad to, co poziom przyznaje (`SetLevel`). Poziom nie zmienia obrażeń ani pancerza bezpośrednio, ale `EnemyLevel` wroga osłabia pancerz (patrz Obrona).
+
+**Atrybuty (bonus liczony od `P = atrybut − 10`; atrybut = baza + punkty + sprzęt):**
+
+| Atrybut | Co zwiększa |
+|---|---|
+| STR | obrażenia `+2%`/pkt, mnożnik crita `+0.005`/pkt |
+| DEX | szansa na crita `+0.25%`/pkt, szybkość ataku `+1%`/pkt, prędkość ruchu `+0.2%`/pkt, krótszy cooldown uniku `−0.2%`/pkt (max −30%) |
+| MAG | mana `+6`/pkt, regeneracja many `+0.2/s`/pkt, moc czarów `+2%`/pkt |
+| VIT | życie `+6`/pkt, regeneracja życia `+0.05/s`/pkt, pancerz `+1`/pkt, odporność na ogień `+0.3%`/pkt |
+
+**Sprzęt.** Założony przedmiot wstawia swoje modyfikatory (`FGrimVaultStatModifier`: `Flat`, `Pct`, `More`) do `UGrimVaultStatsComponent` jako osobne źródło: `Gear_Helm`, `Gear_Chest`, `Gear_Gloves`, `Gear_Boots`, `Gear_Ring1`, `Gear_Ring2`, `Gear_Amulet` (a broń jako `Weapon`). Zdjęcie przedmiotu usuwa źródło. Modyfikatory ze wszystkich źródeł są sumowane, a to, które pola modyfikatora działają, zależy od statystyki:
+
+| Statystyka modyfikatora | `Flat` | `Pct` | `More` |
+|---|:-:|:-:|:-:|
+| STR, DEX, MAG, VIT | ✔ (przed bonusami z atrybutu) | ✔ | ✔ |
+| MaxLife, MaxMana | ✔ | ✔ | ✔ |
+| Damage | ✔ (dodawane do `BaseDamage + Weapon.Damage`) | ✔ (razem z `0.02·P_STR`) | ✔ |
+| AttackSpeed | – | ✔ | ✔ |
+| SpellPower | – | ✔ | ✔ |
+| MoveSpeed | – | ✔ (dodawane do `0.2%·P_DEX`) | – |
+| Armor | ✔ | ✔ (tylko do wartości ze sprzętu, nie do VIT) | – |
+| CritChance, CritMultiplier, LifeRegen, ManaRegen | ✔ | – | – |
+| FireResist, IceResist, LightningResist, PoisonResist | ✔ (`0.20` = 20%) | – | – |
+
+Ważne zależności: atrybut ze sprzętu (np. `+3 STR` z rękawic) zwiększa też wszystkie statystyki z niego wynikające (obrażenia, crit), a modyfikator `Flat` na `Damage` jest mnożony przez bonusy `Pct`. Wszystkie końcowe wartości podlegają capom z tabeli powyżej (crit 75%, mnożnik ×4, redukcja i odporności 75%, szybkość ataku `[0.5, 2.5]`).
+
+**Przedmioty testowe** (`give <id>`, `FGrimVaultItem::MakeTestItem`): `helm` Iron Helm (`+15` Armor, `+2` VIT), `chest` Plate Cuirass (`+40` Armor), `gloves` Gauntlets (`+8` Armor, `+3` STR), `boots` Swift Boots (`+6` Armor, `+10%` prędkości ruchu), `ring` Sapphire Ring (`+4` MAG, `+3%` crita), `amulet` Ember Amulet (`+20%` odporności na ogień).
 
 ### Obrażenia (`Damage`) i detekcja trafień mieczem
 - **Obrażenia ciosu (`GetDamage()` / `RollHitDamage()`):**
@@ -130,6 +164,10 @@ Wszystkie wzory są w jednym miejscu: `GrimVaultStatsComponent.cpp`. Bohater ma 
 - **Paski życia wrogów:** wyświetlają się nad głowami wrogów rannych, wskazanych kursorem lub aktywnie walczących w pobliżu (`1200 uu`).
 - **Minimapa (prawy górny róg):** mgła wojny z promieniem odkrywania `RevealRadius = 6` kafelków, obraca się zgodnie z kamerą, oznacza pochodnie oraz schody góra/dół; resetuje się przy `R`.
 - **Licznik FPS (lewy górny róg):** odświeżany 4×/s.
+- **Okno postaci** (`SGrimVaultCharacterWindow`, otwierane przez `AGrimVaultPlayerController::ToggleCharacterWindow`): dwie zakładki ze wspólnym panelem statystyk po prawej (`SGrimVaultStatsPanel`: atrybuty, obrażenia, krytyk, szybkość ataku, życie, mana, pancerz z redukcją, odporności na ogień, lód, błyskawice i truciznę, bonus prędkości ruchu; wartości odczytywane na żywo).
+  - **Karta postaci (`C`):** poziom, nieprzydzielone punkty i przyciski `+` przy STR/DEX/MAG/VIT (`UGrimVaultStatsComponent::AllocatePoint`).
+  - **Wyposażenie (`I`):** sloty Helm, Amulet, Chest, Gloves, Ring ×2, Boots oraz plecak 8×5 (`UGrimVaultInventoryComponent`); klik w plecaku zakłada przedmiot, klik w slocie zdejmuje go; tooltip pokazuje modyfikatory. Założony przedmiot zasila `SetModifiers("Gear_<slot>")`. Broń nadal pochodzi z `DA_Sword_*` (brak slotu broni).
+  - **Sterowanie:** `C` / `I` otwierają odpowiednią zakładkę, ten sam klawisz zamyka okno, `Tab` przełącza zakładki, `Esc` zamyka. Gamepad: `Start` otwiera/zamyka, `LB`/`RB` zmieniają zakładkę, D-pad/gałka nawigują, `A` wybiera, `B` zamyka. Podczas otwarcia wejście trafia do okna (jak w konsoli), gra nie jest pauzowana.
 
 ---
 
@@ -138,6 +176,8 @@ Wszystkie wzory są w jednym miejscu: `GrimVaultStatsComponent.cpp`. Bohater ma 
 ### Konsola developerska w grze (`~`)
 - Tylda otwiera i zamyka własną konsolę (`UGrimVaultConsole` + widget Slate `SGrimVaultConsole`; zamknięcie także klawiszem `Esc`). Konsola silnika pod tyldą jest wyłączona (`DefaultInput.ini`). Podczas otwarcia wejście trafia do konsoli, bohater się nie rusza. Strzałki góra/dół przeglądają historię poleceń.
 - `help` — lista komend. `stats` — statystyki bohatera (ten sam tekst co `HeroPrintStats`).
+- `levelup [n]` — podnosi poziom bohatera o `n` (domyślnie 1, max poziom 50) i wypisuje poziom oraz liczbę nieprzydzielonych punktów atrybutów.
+- `give <helm|chest|gloves|boots|ring|amulet>` — dodaje testowy przedmiot do plecaka (`FGrimVaultItem::MakeTestItem`).
 - Nowa komenda: `RegisterCommand(Nazwa, Opis, Lambda)` w `UGrimVaultConsole::RegisterBuiltinCommands()`.
 
 ### Komendy `Exec` (wywoływane przez `PlayerController->ConsoleCommand`)

@@ -7,6 +7,8 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GrimVaultCharacter.h"
+#include "GrimVaultInventoryComponent.h"
+#include "GrimVaultItem.h"
 #include "GrimVaultPlayerController.h"
 #include "GrimVaultStatsComponent.h"
 #include "SGrimVaultConsole.h"
@@ -31,6 +33,8 @@ void UGrimVaultConsole::RegisterBuiltinCommands()
 {
 	RegisterCommand(TEXT("help"), TEXT("lists the available commands"), [this](const TArray<FString>&) { CmdHelp(); });
 	RegisterCommand(TEXT("stats"), TEXT("shows the hero statistics"), [this](const TArray<FString>&) { CmdStats(); });
+	RegisterCommand(TEXT("levelup"), TEXT("levelup [n]: raises the hero level by n (default 1) and grants the attribute points"), [this](const TArray<FString>& Args) { CmdLevelUp(Args); });
+	RegisterCommand(TEXT("give"), TEXT("give <helm|chest|gloves|boots|ring|amulet>: adds a test item to the backpack"), [this](const TArray<FString>& Args) { CmdGive(Args); });
 }
 
 void UGrimVaultConsole::RegisterCommand(const FString& Name, const FString& Help, FCommandFunc Func)
@@ -94,6 +98,13 @@ void UGrimVaultConsole::Close()
 			{
 				Viewport->RemoveViewportWidgetContent(Widget.ToSharedRef());
 			}
+		}
+
+		// Opened over the character window: hand the input back to it.
+		if (Owner->IsCharacterWindowOpen())
+		{
+			Owner->FocusCharacterWindow();
+			return;
 		}
 
 		// Same input mode as AGrimVaultPlayerController::BeginPlay.
@@ -173,6 +184,60 @@ void UGrimVaultConsole::CmdStats()
 	for (const FString& Line : Lines)
 	{
 		Print(Line);
+	}
+}
+
+void UGrimVaultConsole::CmdLevelUp(const TArray<FString>& Args)
+{
+	AGrimVaultCharacter* Hero = Owner ? Cast<AGrimVaultCharacter>(Owner->GetPawn()) : nullptr;
+	if (!Hero)
+	{
+		PrintError(TEXT("No hero to level up."));
+		return;
+	}
+
+	int32 Levels = 1;
+	if (!Args.IsEmpty() && (!Args[0].IsNumeric() || (Levels = FCString::Atoi(*Args[0])) < 1))
+	{
+		PrintError(TEXT("Usage: levelup [n] with n a positive whole number."));
+		return;
+	}
+
+	UGrimVaultStatsComponent* Stats = Hero->GetStats();
+	const int32 Before = Stats->GetLevel();
+	Stats->SetLevel(Before + Levels);
+	if (Stats->GetLevel() == Before)
+	{
+		Print(FString::Printf(TEXT("Already at the maximum level (%d)."), Before));
+		return;
+	}
+	Print(FString::Printf(TEXT("Level %d -> %d. Unspent attribute points: %d (open the character sheet with C)."),
+		Before, Stats->GetLevel(), Stats->GetUnspentPoints()));
+}
+
+void UGrimVaultConsole::CmdGive(const TArray<FString>& Args)
+{
+	AGrimVaultCharacter* Hero = Owner ? Cast<AGrimVaultCharacter>(Owner->GetPawn()) : nullptr;
+	if (!Hero)
+	{
+		PrintError(TEXT("No hero to give an item to."));
+		return;
+	}
+
+	FGrimVaultItem Item;
+	if (Args.IsEmpty() || !FGrimVaultItem::MakeTestItem(Args[0], Item))
+	{
+		PrintError(FString::Printf(TEXT("Usage: give <%s>"), *FString::Join(FGrimVaultItem::TestItemIds(), TEXT("|"))));
+		return;
+	}
+
+	if (Hero->GetInventory()->AddItem(Item))
+	{
+		Print(FString::Printf(TEXT("Added %s to the backpack (open it with I)."), *Item.Name));
+	}
+	else
+	{
+		PrintError(TEXT("The backpack is full."));
 	}
 }
 

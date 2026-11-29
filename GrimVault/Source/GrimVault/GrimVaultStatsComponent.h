@@ -26,6 +26,10 @@ enum class EGrimVaultStat : uint8
 	Armor,
 	FireResist,
 	SpellPower,
+	// Appended after the original stats: the values are saved in data assets (weapon modifiers).
+	IceResist,
+	LightningResist,
+	PoisonResist,
 };
 
 UENUM(BlueprintType)
@@ -35,11 +39,17 @@ enum class EGrimVaultDamageType : uint8
 	Physical,
 	/** Lava and fire: skips Armor, reduced only by FireResist. */
 	Fire,
+	/** Skips Armor, reduced only by IceResist. */
+	Ice,
+	/** Skips Armor, reduced only by LightningResist. */
+	Lightning,
+	/** Skips Armor, reduced only by PoisonResist. */
+	Poison,
 };
 
 /**
  * One affix from a piece of gear. For a stat: Final = (Base + Sum(Flat)) * (1 + Sum(Pct)) * Prod(1 + More),
- * the same shape as the movement speed modifiers. CritChance, CritMultiplier, LifeRegen, ManaRegen and FireResist only use Flat.
+ * the same shape as the movement speed modifiers. CritChance, CritMultiplier, LifeRegen, ManaRegen and the resistances (Fire, Ice, Lightning, Poison) only use Flat.
  */
 USTRUCT(BlueprintType)
 struct FGrimVaultStatModifier
@@ -159,8 +169,14 @@ public:
 	float GetDamageReduction(int32 EnemyLevel) const;
 	/** gear Flat + 0.3%*(VIT-10), clamped to [0, MaxReduction]. */
 	float GetFireResist() const;
+	/** gear Flat only, clamped to [0, MaxReduction]. */
+	float GetIceResist() const;
+	float GetLightningResist() const;
+	float GetPoisonResist() const;
+	/** The resistance matching an elemental damage type; 0 for Physical (which Armor handles). */
+	float GetResist(EGrimVaultDamageType Type) const;
 
-	/** Damage taken after Armor (Physical) or FireResist (Fire); at least 1 for any positive Raw. */
+	/** Damage taken after Armor (Physical) or the matching elemental resistance; at least 1 for any positive Raw. */
 	float ComputeDamageTaken(float RawDamage, EGrimVaultDamageType Type, int32 EnemyLevel) const;
 
 	/** One-line-per-stat text for the HeroPrintStats console command. */

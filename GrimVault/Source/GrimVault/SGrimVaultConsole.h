@@ -26,10 +26,16 @@ public:
 
 	void AddLine(const FString& Line, const FLinearColor& Color);
 
-	/** Gives the input box keyboard focus. */
+	/**
+	 * Gives the input box keyboard focus. Slate may move focus again while the opening key event is still being
+	 * handled, so the request is retried every frame until the input box (or its text) really holds the focus.
+	 */
 	void FocusInput();
 
 	virtual bool SupportsKeyboardFocus() const override { return true; }
+	/** Whoever focuses the console as a whole (input mode, clicks on the log) ends up typing in the input line. */
+	virtual FReply OnFocusReceived(const FGeometry& MyGeometry, const FFocusEvent& InFocusEvent) override;
+	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 	virtual FReply OnPreviewKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 
 private:
@@ -47,4 +53,6 @@ private:
 
 	TArray<FString> History;
 	int32 HistoryIndex = 0;
+
+	bool bFocusPending = false;
 };

@@ -102,6 +102,7 @@ FRotator AGrimVaultCharacter::GetPlayCameraRotation()
 AGrimVaultCharacter::AGrimVaultCharacter()
 {
 	Stats = CreateDefaultSubobject<UGrimVaultStatsComponent>(TEXT("Stats"));
+	Inventory = CreateDefaultSubobject<UGrimVaultInventoryComponent>(TEXT("Inventory"));
 
 	GetCapsuleComponent()->InitCapsuleSize(PlayerCapsuleRadius, PlayerCapsuleHalfHeight);
 

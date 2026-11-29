@@ -77,7 +77,29 @@ void SGrimVaultConsole::AddLine(const FString& Line, const FLinearColor& Color)
 
 void SGrimVaultConsole::FocusInput()
 {
-	FSlateApplication::Get().SetKeyboardFocus(InputBox);
+	bFocusPending = true;
+	FSlateApplication::Get().SetKeyboardFocus(InputBox, EFocusCause::SetDirectly);
+}
+
+FReply SGrimVaultConsole::OnFocusReceived(const FGeometry& MyGeometry, const FFocusEvent& InFocusEvent)
+{
+	return FReply::Handled().SetUserFocus(InputBox.ToSharedRef(), InFocusEvent.GetCause());
+}
+
+void SGrimVaultConsole::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
+{
+	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+
+	if (!bFocusPending)
+	{
+		return;
+	}
+	if (FSlateApplication::Get().HasFocusedDescendants(AsShared()))
+	{
+		bFocusPending = false;
+		return;
+	}
+	FSlateApplication::Get().SetKeyboardFocus(InputBox, EFocusCause::SetDirectly);
 }
 
 FReply SGrimVaultConsole::OnPreviewKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent)

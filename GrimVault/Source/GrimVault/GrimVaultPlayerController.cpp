@@ -5,7 +5,9 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GrimVaultCharacter.h"
@@ -19,6 +21,9 @@ namespace
 {
 	// Analog value above which a gamepad key counts as deliberate input rather than drift.
 	constexpr float GamepadActivityThreshold = 0.35f;
+
+	// Below the developer console (1000), above the HUD.
+	constexpr int32 CharacterWindowZOrder = 900;
 }
 
 AGrimVaultPlayerController::AGrimVaultPlayerController()
@@ -37,6 +42,93 @@ void AGrimVaultPlayerController::BeginPlay()
 
 	Console = NewObject<UGrimVaultConsole>(this);
 	Console->Init(this);
+}
+
+void AGrimVaultPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	CloseCharacterWindow();
+	Super::EndPlay(EndPlayReason);
+}
+
+void AGrimVaultPlayerController::ToggleCharacterWindow(EGrimVaultCharacterTab Tab)
+{
+	if (CharacterWindow.IsValid())
+	{
+		if (CharacterWindow->GetTab() == Tab)
+		{
+			CloseCharacterWindow();
+		}
+		else
+		{
+			CharacterWindow->SetTab(Tab);
+		}
+		return;
+	}
+
+	AGrimVaultCharacter* Hero = Cast<AGrimVaultCharacter>(GetPawn());
+	UWorld* World = GetWorld();
+	UGameViewportClient* Viewport = World ? World->GetGameViewport() : nullptr;
+	if (!Hero || !Viewport)
+	{
+		return;
+	}
+
+	CharacterWindow = SNew(SGrimVaultCharacterWindow)
+		.Hero(Hero)
+		.Tab(Tab)
+		.OnClose(FSimpleDelegate::CreateUObject(this, &AGrimVaultPlayerController::CloseCharacterWindow))
+		.OnOpenConsole(FSimpleDelegate::CreateLambda([this]()
+		{
+			// The console draws above the window (higher z-order) and takes the input until it closes.
+			if (Console)
+			{
+				Console->Open();
+			}
+		}));
+	Viewport->AddViewportWidgetContent(CharacterWindow.ToSharedRef(), CharacterWindowZOrder);
+
+	// Stop the hero: keys held while the window opens would never see their release.
+	FlushPressedKeys();
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(CharacterWindow);
+	SetInputMode(InputMode);
+	// Moves keyboard / gamepad focus onto the first button of the tab.
+	CharacterWindow->SetTab(Tab);
+}
+
+void AGrimVaultPlayerController::FocusCharacterWindow()
+{
+	if (!CharacterWindow.IsValid())
+	{
+		return;
+	}
+	FInputModeUIOnly InputMode;
+	InputMode.SetWidgetToFocus(CharacterWindow);
+	SetInputMode(InputMode);
+	CharacterWindow->SetTab(CharacterWindow->GetTab());
+}
+
+void AGrimVaultPlayerController::CloseCharacterWindow()
+{
+	if (!CharacterWindow.IsValid())
+	{
+		return;
+	}
+
+	if (UWorld* World = GetWorld())
+	{
+		if (UGameViewportClient* Viewport = World->GetGameViewport())
+		{
+			Viewport->RemoveViewportWidgetContent(CharacterWindow.ToSharedRef());
+		}
+	}
+	CharacterWindow.Reset();
+
+	// Same input mode as BeginPlay.
+	FInputModeGameAndUI InputMode;
+	InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockInFullscreen);
+	InputMode.SetHideCursorDuringCapture(false);
+	SetInputMode(InputMode);
 }
 
 void AGrimVaultPlayerController::SetupInputComponent()
@@ -63,11 +155,25 @@ void AGrimVaultPlayerController::SetupInputComponent()
 
 bool AGrimVaultPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
-	// While the console is open the Slate widget gets the keys; this only opens it.
-	if (Params.Key == EKeys::Tilde && Params.Event == IE_Pressed && Console)
+	// While the console or the character window is open the Slate widget gets the keys; this only opens them.
+	const bool bPressed = Params.Event == IE_Pressed;
+	if (Params.Key == EKeys::Tilde && bPressed && Console && !IsCharacterWindowOpen())
 	{
 		Console->Toggle();
 		return true;
+	}
+	if (bPressed && !IsCharacterWindowOpen() && !(Console && Console->IsOpen()))
+	{
+		if (Params.Key == EKeys::C || Params.Key == EKeys::Gamepad_Special_Right)
+		{
+			ToggleCharacterWindow(EGrimVaultCharacterTab::Sheet);
+			return true;
+		}
+		if (Params.Key == EKeys::I)
+		{
+			ToggleCharacterWindow(EGrimVaultCharacterTab::Equipment);
+			return true;
+		}
 	}
 
 	const bool bHandled = Super::InputKey(Params);
