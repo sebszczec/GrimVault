@@ -3,6 +3,7 @@
 
 #include "GrimVaultGameModeBase.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -15,6 +16,7 @@
 #include "Engine/SkyLight.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
+#include "GrimVaultAudio.h"
 #include "GrimVaultCharacter.h"
 #include "GrimVaultElementalStrikeWave.h"
 #include "GrimVaultEnemy.h"
@@ -122,6 +124,23 @@ void AGrimVaultGameModeBase::InitGame(const FString& MapName, const FString& Opt
 	PlaceStartDecal(Start->GetActorLocation());
 	SpawnEnemies();
 	SpawnOrbs();
+}
+
+void AGrimVaultGameModeBase::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!DungeonAmbienceAudio)
+	{
+		DungeonAmbienceAudio = GrimVaultAudio::SpawnLoop2D(this, EGrimVaultSound::AmbDungeonLoop, 0.32f);
+	}
+	if (!CathedralMusicAudio && MusicVolume > 0.0f)
+	{
+		CathedralMusicAudio = GrimVaultAudio::SpawnLoop2D(this, EGrimVaultSound::MusCathedralLoop, MusicVolume);
+	}
+	UE_LOG(LogTemp, Log, TEXT("Audio loops started: Music=%s (vol=%.2f), Ambience=%s"),
+		CathedralMusicAudio ? TEXT("OK") : TEXT("FAILED"),
+		MusicVolume,
+		DungeonAmbienceAudio ? TEXT("OK") : TEXT("FAILED"));
 }
 
 AActor* AGrimVaultGameModeBase::ChoosePlayerStart_Implementation(AController* Player)

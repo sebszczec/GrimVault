@@ -6,6 +6,7 @@
 #include "GrimVaultEnemy.h"
 #include "GrimVaultFireGolem.generated.h"
 
+class UAudioComponent;
 class UNiagaraComponent;
 class UNiagaraSystem;
 class UPointLightComponent;
@@ -27,6 +28,8 @@ public:
 
 	virtual void Tick(float DeltaSeconds) override;
 	virtual float GetAttackTurnRate() const override;
+	virtual void OnAggro(const AActor* Target) override;
+	virtual void OnFootstep() override;
 
 protected:
 	virtual void BeginPlay() override;
@@ -38,6 +41,7 @@ private:
 	void UpdateLavaOriginTransform();
 	void StartLavaStream();
 	void StopLavaStream();
+	void PlayRoar(float Volume, float MinSelfInterval, float MinGlobalInterval);
 	void ApplyLavaStreamDamage(float EffectiveReach);
 	bool TrySpawnLavaTrailSegment();
 
@@ -59,6 +63,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Combat|LavaVomit")
 	TObjectPtr<UPointLightComponent> VomitLight;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> LavaVomitAudio;
 
 	TSoftObjectPtr<UNiagaraSystem> LavaCoreSystem;
 	TSoftObjectPtr<UNiagaraSystem> LavaDropletsSystem;
@@ -136,5 +143,6 @@ private:
 	float VomitLightTime = 0.0f;
 	int32 LavaTrailSpawnedCount = 0;
 	FVector LastLavaPoolLocation = FVector::ZeroVector;
+	double LastRoarTime = -1000.0;
 	bool bLavaStreamActive = false;
 };

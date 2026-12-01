@@ -5,7 +5,9 @@
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "GrimVaultAudio.h"
 #include "Materials/MaterialInterface.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -149,8 +151,20 @@ void AGrimVaultDoor::OnTriggerEnd(UPrimitiveComponent* OverlappedComponent, AAct
 
 void AGrimVaultDoor::SetTarget(float NewTarget)
 {
+	const float PreviousTarget = TargetAmount;
 	TargetAmount = NewTarget;
-	SetActorTickEnabled(!FMath::IsNearlyEqual(OpenAmount, TargetAmount));
+	const bool bNeedMove = !FMath::IsNearlyEqual(OpenAmount, TargetAmount);
+	SetActorTickEnabled(bNeedMove);
+
+	if (bNeedMove && !FMath::IsNearlyEqual(PreviousTarget, NewTarget))
+	{
+		if (const UWorld* World = GetWorld(); World && World->IsGameWorld() && World->GetTimeSeconds() >= 0.25)
+		{
+			const EGrimVaultSound Sound = NewTarget > PreviousTarget ? EGrimVaultSound::EnvDoorOpen : EGrimVaultSound::EnvDoorClose;
+			GrimVaultAudio::PlayAtLocation(this, Sound, GetActorLocation() + FVector(0.0, 0.0, 150.0),
+				EGrimVaultAttenuation::Combat, 0.78f, 0.94f, 1.06f);
+		}
+	}
 }
 
 void AGrimVaultDoor::Tick(float DeltaSeconds)

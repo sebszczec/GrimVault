@@ -114,6 +114,28 @@ void UGrimVaultEnemyAIComponent::TickComponent(float DeltaTime, ELevelTick TickT
 		break;
 	}
 
+	if (State == EGrimVaultEnemyState::Chasing || State == EGrimVaultEnemyState::Returning)
+	{
+		const float Speed2D = Owner->GetVelocity().Size2D();
+		if (Speed2D > 40.0f)
+		{
+			FootstepDistance += Speed2D * DeltaTime;
+			while (FootstepDistance >= 240.0f)
+			{
+				FootstepDistance -= 240.0f;
+				Owner->OnFootstep();
+			}
+		}
+		else
+		{
+			FootstepDistance = 0.0f;
+		}
+	}
+	else
+	{
+		FootstepDistance = 0.0f;
+	}
+
 	if (GEnemyAIDebugDraw)
 	{
 		DrawDebugInfo();
@@ -532,6 +554,7 @@ void UGrimVaultEnemyAIComponent::StartChasing(const AGrimVaultCharacter* Target)
 		return;
 	}
 
+	const bool bWasAlert = (State == EGrimVaultEnemyState::Chasing || State == EGrimVaultEnemyState::Attacking);
 	EnterState(EGrimVaultEnemyState::Chasing);
 	CurrentTarget = Target;
 	bHardLeash = false;
@@ -544,6 +567,13 @@ void UGrimVaultEnemyAIComponent::StartChasing(const AGrimVaultCharacter* Target)
 	PerceptionTimer = Config.PerceptionInterval;
 	LastGiveUpReason.Empty();
 	UpdatePath(LastKnownTargetLocation);
+	if (!bWasAlert)
+	{
+		if (AGrimVaultEnemy* Owner = Cast<AGrimVaultEnemy>(GetOwner()))
+		{
+			Owner->OnAggro(Target);
+		}
+	}
 }
 
 void UGrimVaultEnemyAIComponent::StartReturning(bool bInHardLeash, const TCHAR* Reason)

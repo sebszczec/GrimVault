@@ -9,6 +9,7 @@
 class ADungeonLevelActor;
 class AGrimVaultEnemy;
 class APlayerStart;
+class UAudioComponent;
 
 /**
  * Builds the dungeon from a DungeonGenerator template when the game starts and spawns the
@@ -101,6 +102,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Dungeon")
 	FVector2D StartDecalAnchor = FVector2D(0.5, 0.75);
 
+	/** Volume multiplier for the cathedral background music loop. */
+	UPROPERTY(EditDefaultsOnly, Category = "Audio", meta = (ClampMin = "0.0", ClampMax = "1.0"))
+	float MusicVolume = 0.75f;
+
+protected:
+	virtual void BeginPlay() override;
+
 private:
 	void SpawnLighting();
 	/** Sets the sun and sky light (spawned or placed in the map) to the dark dungeon values. */
@@ -131,4 +139,10 @@ private:
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AGrimVaultEnemy>> SpawnedEnemies;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> DungeonAmbienceAudio;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> CathedralMusicAudio;
 };

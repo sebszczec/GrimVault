@@ -58,6 +58,10 @@ public:
 	float GetChaseSpeed() const { return ChaseSpeed; }
 	UGrimVaultEnemyAIComponent* GetAIComponent() const { return AIComponent; }
 
+	/** Hooks invoked by UGrimVaultEnemyAIComponent on aggro transitions and locomotion steps. */
+	virtual void OnAggro(const AActor* Target) {}
+	virtual void OnFootstep() {}
+
 protected:
 	virtual void BeginPlay() override;
 	/** Hook for subclasses (e.g. fading lights or effects on death). */

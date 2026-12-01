@@ -6,6 +6,7 @@
 #include "GrimVaultStairs.h"
 #include "GrimVaultPit.generated.h"
 
+class UAudioComponent;
 class UMaterialParameterCollection;
 class UNiagaraComponent;
 class UNiagaraSystem;
@@ -96,6 +97,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Pit")
 	TObjectPtr<UNiagaraComponent> Embers;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> PitAudio;
 
 	float Time = 0.0f;
 };

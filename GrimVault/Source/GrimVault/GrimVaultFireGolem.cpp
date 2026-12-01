@@ -3,6 +3,7 @@
 #include "GrimVaultFireGolem.h"
 
 #include "Animation/AnimSequence.h"
+#include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -11,6 +12,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "GrimVaultAudio.h"
 #include "GrimVaultCharacter.h"
 #include "GrimVaultDoor.h"
 #include "GrimVaultEnemyAIComponent.h"
@@ -18,6 +20,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
+#include "Sound/SoundWave.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -48,6 +51,9 @@ namespace
 	const TCHAR* LavaCorePath = TEXT("/Game/Characters/FireGolem/FX/NS_LavaVomitCore.NS_LavaVomitCore");
 	const TCHAR* LavaDropletsPath = TEXT("/Game/Characters/FireGolem/FX/NS_LavaVomitDroplets.NS_LavaVomitDroplets");
 	const TCHAR* LavaSmokePath = TEXT("/Game/Characters/FireGolem/FX/NS_LavaVomitSmoke.NS_LavaVomitSmoke");
+
+	TWeakObjectPtr<UWorld> GLastGolemRoarWorld;
+	double GLastGolemRoarTime = -1000.0;
 
 	bool IsLavaBlockedByClosedDoor(UWorld* World, const FVector& Start, const FVector& End)
 	{
@@ -177,6 +183,47 @@ void AGrimVaultFireGolem::BeginPlay()
 	BindFX(LavaSmokeFX, LavaSmokeSystem, LavaSmokePath);
 }
 
+void AGrimVaultFireGolem::OnAggro(const AActor* Target)
+{
+	PlayRoar(0.85f, 3.5f, 0.45f);
+}
+
+void AGrimVaultFireGolem::OnFootstep()
+{
+	static constexpr EGrimVaultSound Steps[] = {
+		EGrimVaultSound::GolemFootstep01,
+		EGrimVaultSound::GolemFootstep02,
+		EGrimVaultSound::GolemFootstep03,
+		EGrimVaultSound::GolemFootstep04,
+	};
+	const EGrimVaultSound StepSound = Steps[FMath::RandRange(0, UE_ARRAY_COUNT(Steps) - 1)];
+	GrimVaultAudio::PlayAtLocation(this, StepSound, GetActorLocation() - FVector(0.0, 0.0, GolemCapsuleHalfHeight),
+		EGrimVaultAttenuation::Combat, 0.55f, 0.92f, 1.08f);
+}
+
+void AGrimVaultFireGolem::PlayRoar(float Volume, float MinSelfInterval, float MinGlobalInterval)
+{
+	UWorld* World = GetWorld();
+	if (!World || !World->IsGameWorld())
+	{
+		return;
+	}
+	const double Now = World->GetTimeSeconds();
+	if ((Now - LastRoarTime) < MinSelfInterval)
+	{
+		return;
+	}
+	if (GLastGolemRoarWorld.Get() == World && Now >= GLastGolemRoarTime && (Now - GLastGolemRoarTime) < MinGlobalInterval)
+	{
+		return;
+	}
+	LastRoarTime = Now;
+	GLastGolemRoarWorld = World;
+	GLastGolemRoarTime = Now;
+	GrimVaultAudio::PlayAtLocation(this, EGrimVaultSound::GolemRoar, GetActorLocation(),
+		EGrimVaultAttenuation::Combat, Volume, 0.90f, 1.06f);
+}
+
 void AGrimVaultFireGolem::OnAttackStarted(AActor* Target)
 {
 	bLavaStreamActive = false;
@@ -187,6 +234,7 @@ void AGrimVaultFireGolem::OnAttackStarted(AActor* Target)
 	VomitLightTime = 0.0f;
 	UpdateLavaOriginTransform();
 	SetActorTickEnabled(true);
+	PlayRoar(0.92f, 1.5f, 0.25f);
 }
 
 void AGrimVaultFireGolem::OnAttackEnded(bool bInterrupted)
@@ -215,6 +263,8 @@ float AGrimVaultFireGolem::GetAttackTurnRate() const
 void AGrimVaultFireGolem::OnDied()
 {
 	StopLavaStream();
+	GrimVaultAudio::PlayAtLocation(this, EGrimVaultSound::GolemDeath, GetActorLocation(),
+		EGrimVaultAttenuation::Combat, 0.95f, 0.92f, 1.05f);
 	if (VomitLight)
 	{
 		VomitLight->SetIntensity(0.0f);
@@ -261,6 +311,27 @@ void AGrimVaultFireGolem::StartLavaStream()
 			FX->Activate(true);
 		}
 	}
+
+	if (const UWorld* World = GetWorld(); World && World->IsGameWorld() && LavaVomitOrigin)
+	{
+		if (USoundWave* VomitWave = GrimVaultAudio::LoadSound(EGrimVaultSound::GolemLavaVomit))
+		{
+			LavaVomitAudio = UGameplayStatics::SpawnSoundAttached(
+				VomitWave,
+				LavaVomitOrigin,
+				NAME_None,
+				FVector::ZeroVector,
+				FRotator::ZeroRotator,
+				EAttachLocation::KeepRelativeOffset,
+				true,
+				0.92f,
+				FMath::FRandRange(0.95f, 1.05f),
+				0.0f,
+				GrimVaultAudio::GetAttenuation(EGrimVaultAttenuation::Combat),
+				nullptr,
+				true);
+		}
+	}
 }
 
 void AGrimVaultFireGolem::StopLavaStream()
@@ -276,6 +347,14 @@ void AGrimVaultFireGolem::StopLavaStream()
 		{
 			FX->Deactivate();
 		}
+	}
+	if (LavaVomitAudio)
+	{
+		if (LavaVomitAudio->IsPlaying())
+		{
+			LavaVomitAudio->FadeOut(0.15f, 0.0f);
+		}
+		LavaVomitAudio = nullptr;
 	}
 }
 

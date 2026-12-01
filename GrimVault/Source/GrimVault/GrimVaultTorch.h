@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "GrimVaultTorch.generated.h"
 
+class UAudioComponent;
 class UDecalComponent;
 class UMaterialBillboardComponent;
 class UMaterialInstanceDynamic;
@@ -39,6 +40,9 @@ public:
 
 	virtual void OnConstruction(const FTransform& Transform) override;
 	virtual void Tick(float DeltaSeconds) override;
+
+protected:
+	virtual void BeginPlay() override;
 
 private:
 	/** Places the anchor, light and glow, and sets the particle systems, from the properties below. */
@@ -133,6 +137,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "Torch")
 	TObjectPtr<UPointLightComponent> Light;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> TorchAudio;
 
 	/** The glow's per-torch instance, whose Brightness follows the flicker. */
 	UPROPERTY(Transient)

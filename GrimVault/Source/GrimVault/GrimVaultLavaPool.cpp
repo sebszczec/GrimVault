@@ -2,11 +2,13 @@
 
 #include "GrimVaultLavaPool.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
+#include "GrimVaultAudio.h"
 #include "GrimVaultCharacter.h"
 #include "GrimVaultDoor.h"
 #include "Kismet/GameplayStatics.h"
@@ -121,6 +123,31 @@ void AGrimVaultLavaPool::BeginPlay()
 	}
 
 	UpdateVisuals();
+
+	if (const UWorld* World = GetWorld(); World && World->IsGameWorld())
+	{
+		bool bNearbyAudio = false;
+		const FVector MyLoc = GetActorLocation();
+		for (TActorIterator<AGrimVaultLavaPool> It(World); It; ++It)
+		{
+			const AGrimVaultLavaPool* Other = *It;
+			if (Other && Other != this && Other->HasActiveAudio() && FVector::Dist2D(MyLoc, Other->GetActorLocation()) < 260.0)
+			{
+				bNearbyAudio = true;
+				break;
+			}
+		}
+		if (!bNearbyAudio)
+		{
+			LavaAudio = GrimVaultAudio::SpawnLoopAttached(RootComponent, EGrimVaultSound::GolemLavaPoolLoop,
+				EGrimVaultAttenuation::CloseAmbient, 0.55f, 5.0f);
+		}
+	}
+}
+
+bool AGrimVaultLavaPool::HasActiveAudio() const
+{
+	return LavaAudio && LavaAudio->IsPlaying();
 }
 
 void AGrimVaultLavaPool::Tick(float DeltaSeconds)
@@ -146,6 +173,10 @@ void AGrimVaultLavaPool::Tick(float DeltaSeconds)
 		if (AmbientFX)
 		{
 			AmbientFX->Deactivate();
+		}
+		if (LavaAudio && LavaAudio->IsPlaying())
+		{
+			LavaAudio->FadeOut(CoolDuration, 0.0f);
 		}
 	}
 

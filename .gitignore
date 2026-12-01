@@ -35,3 +35,5 @@ Desktop.ini
 .DS_Store
 
 # DungeonGenerator has its own .gitignore (node_modules, dist, Tauri target, plugin builds)
+# Local secrets written by `elevenlabs onboard`
+/.env

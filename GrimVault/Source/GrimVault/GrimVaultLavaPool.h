@@ -6,6 +6,7 @@
 #include "GameFramework/Actor.h"
 #include "GrimVaultLavaPool.generated.h"
 
+class UAudioComponent;
 class UDecalComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
@@ -37,6 +38,7 @@ protected:
 private:
 	void ApplyPoolDamage();
 	void UpdateVisuals();
+	bool HasActiveAudio() const;
 
 	UPROPERTY(VisibleAnywhere, Category = "LavaPool")
 	TObjectPtr<UDecalComponent> PoolDecal;
@@ -46,6 +48,9 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category = "LavaPool")
 	TObjectPtr<UPointLightComponent> PoolLight;
+
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> LavaAudio;
 
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInstanceDynamic> PoolDecalMID;

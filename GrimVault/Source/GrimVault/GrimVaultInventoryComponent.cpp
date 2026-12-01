@@ -3,6 +3,7 @@
 #include "GrimVaultInventoryComponent.h"
 
 #include "GameFramework/Actor.h"
+#include "GrimVaultAudio.h"
 #include "GrimVaultStatsComponent.h"
 
 namespace
@@ -76,6 +77,7 @@ bool UGrimVaultInventoryComponent::EquipFromBackpack(int32 BackpackIndex)
 
 	Swap(Backpack[BackpackIndex], Equipped[static_cast<int32>(Target)]);
 	ApplySlot(Target);
+	GrimVaultAudio::Play2D(this, EGrimVaultSound::UIEquip, 0.80f, 0.96f, 1.06f);
 	Changed();
 	return true;
 }
@@ -94,6 +96,7 @@ bool UGrimVaultInventoryComponent::Unequip(EGrimVaultEquipSlot Slot)
 
 	Swap(Backpack[Free], Equipped[static_cast<int32>(Slot)]);
 	ApplySlot(Slot);
+	GrimVaultAudio::Play2D(this, EGrimVaultSound::UIEquip, 0.75f, 0.85f, 0.93f);
 	Changed();
 	return true;
 }

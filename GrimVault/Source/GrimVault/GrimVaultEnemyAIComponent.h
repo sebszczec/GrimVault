@@ -177,4 +177,5 @@ private:
 	float TimeAtLastKnown = 0.0f;
 	float AttackCooldownRemaining = 0.0f;
 	float TimeInReturning = 0.0f;
+	float FootstepDistance = 0.0f;
 };

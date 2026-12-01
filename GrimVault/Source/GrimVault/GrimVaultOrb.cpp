@@ -8,6 +8,7 @@
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "GrimVaultAudio.h"
 #include "GrimVaultCharacter.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -410,6 +411,8 @@ void AGrimVaultOrb::TryCollect(AActor* Other)
 
 	bCollecting = true;
 	CollectElapsed = 0.0f;
+	GrimVaultAudio::Play2D(this, Type == EGrimVaultOrbType::Health ? EGrimVaultSound::EnvOrbHealth : EGrimVaultSound::EnvOrbMana,
+		0.85f, 0.96f, 1.04f);
 	CollectStartWorldLocation = HoverPivot->GetComponentLocation();
 	CollectSpinYaw = Cage->GetRelativeRotation().Yaw;
 	CollectingHero = Hero;

@@ -444,7 +444,9 @@ private:
 	bool bFlying = false;
 	bool bOverview = false;
 	float ArmLength = 3000.0f;
+	float FootstepDistance = 0.0f;
 	double LastDamagedTime = -1000.0;
+	double LastHurtSoundTime = -1000.0;
 	/** Seconds without damage before life starts to regenerate. */
 	static constexpr double LifeRegenDelay = 5.0;
 };

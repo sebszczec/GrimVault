@@ -20,6 +20,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GrimVaultDoor.h"
+#include "GrimVaultAudio.h"
 #include "GrimVaultElementalStrikeWave.h"
 #include "GrimVaultEnemy.h"
 #include "GrimVaultGameModeBase.h"
@@ -226,6 +227,10 @@ void AGrimVaultCharacter::BeginPlay()
 	}
 	EquipWeapon(0);
 	ApplySpeeds();
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	{
+		PlayerController->SetAudioListenerOverride(CameraArm, FVector::ZeroVector, FRotator::ZeroRotator);
+	}
 }
 
 void AGrimVaultCharacter::SetHealth(float NewHealth)
@@ -271,6 +276,7 @@ void AGrimVaultCharacter::HandleLevelUp(int32 NewLevel)
 		Health = MaxHealth;
 		Mana = MaxMana;
 	}
+	GrimVaultAudio::Play2D(this, EGrimVaultSound::HeroLevelUp, 0.90f, 1.0f, 1.0f);
 	UE_LOG(LogTemp, Log, TEXT("Hero reached level %d (%d unspent attribute points)"), NewLevel, Stats->GetUnspentPoints());
 }
 
@@ -289,6 +295,7 @@ bool AGrimVaultCharacter::ApplyDamage(float Amount, AActor* InstigatorActor, EGr
 			NextDodgeAllowedTime = 0.0;
 			DodgeChainCount = 0;
 			GrantEmpower(PerfectDodgeEmpowerWindow, PerfectDodgeDamageMult, PerfectDodgeAttackSpeedMult);
+			GrimVaultAudio::Play2D(this, EGrimVaultSound::HeroPerfectDodge, 0.90f, 0.98f, 1.03f);
 			UE_LOG(LogTemp, Log, TEXT("Perfect dodge! Dodged %s, cooldown reset, empowered for %.1fs"),
 				*InstigatorActor->GetName(), PerfectDodgeEmpowerWindow);
 		}
@@ -317,6 +324,11 @@ bool AGrimVaultCharacter::ApplyDamage(float Amount, AActor* InstigatorActor, EGr
 	{
 		Die();
 	}
+	else if (const UWorld* World = GetWorld(); World && (World->GetTimeSeconds() - LastHurtSoundTime) >= 0.45)
+	{
+		LastHurtSoundTime = World->GetTimeSeconds();
+		GrimVaultAudio::PlayAtLocation(this, EGrimVaultSound::HeroHurt, GetActorLocation(), EGrimVaultAttenuation::Combat, 0.78f, 0.94f, 1.06f);
+	}
 	return true;
 }
 
@@ -326,6 +338,7 @@ void AGrimVaultCharacter::Die()
 	bQueuedAttackElemental = false;
 	bDodgeQueued = false;
 	DodgeChainCount = 0;
+	FootstepDistance = 0.0f;
 
 	UAnimInstance* AnimInstance = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
 	if (bAttacking)
@@ -357,6 +370,7 @@ void AGrimVaultCharacter::Die()
 	{
 		HeroAnim->SetDead(true);
 	}
+	GrimVaultAudio::PlayAtLocation(this, EGrimVaultSound::HeroDeath, GetActorLocation(), EGrimVaultAttenuation::Combat, 0.95f, 0.97f, 1.03f);
 	UE_LOG(LogTemp, Log, TEXT("Hero died (Life reached 0). Press R to restart."));
 }
 
@@ -365,6 +379,8 @@ void AGrimVaultCharacter::Revive()
 	Health = MaxHealth;
 	Mana = MaxMana;
 	LastDamagedTime = -1000.0;
+	LastHurtSoundTime = -1000.0;
+	FootstepDistance = 0.0f;
 	bAttacking = false;
 	bCurrentAttackElemental = false;
 	bAttackHitApplied = false;
@@ -719,6 +735,29 @@ void AGrimVaultCharacter::Tick(float DeltaSeconds)
 		}
 	}
 
+	if (IsAlive() && !bFlying && !bDodging && !bAttacking && GetCharacterMovement() && GetCharacterMovement()->IsMovingOnGround())
+	{
+		const float Speed2D = GetVelocity().Size2D();
+		if (Speed2D > 40.0f)
+		{
+			FootstepDistance += Speed2D * DeltaSeconds;
+			while (FootstepDistance >= 225.0f)
+			{
+				FootstepDistance -= 225.0f;
+				GrimVaultAudio::PlayAtLocation(this, EGrimVaultSound::HeroFootstep, GetActorLocation() - FVector(0.0, 0.0, PlayerCapsuleHalfHeight),
+					EGrimVaultAttenuation::Combat, 0.42f, 0.90f, 1.08f);
+			}
+		}
+		else
+		{
+			FootstepDistance = 0.0f;
+		}
+	}
+	else
+	{
+		FootstepDistance = 0.0f;
+	}
+
 	if (bAttacking && !bAttackHitApplied && AttackMontage)
 	{
 		const float Length = AttackMontage->GetPlayLength();
@@ -828,6 +867,8 @@ void AGrimVaultCharacter::RequestAttack(const FVector& Target, bool bRequestElem
 	if (bAttacking)
 	{
 		SetAttackEffects(true);
+		GrimVaultAudio::PlayAtLocation(this, EGrimVaultSound::HeroSwordSwing, GetActorLocation(), EGrimVaultAttenuation::Combat,
+			bUseElemental ? 0.55f : 0.85f, 0.93f, 1.07f);
 	}
 }
 
@@ -920,7 +961,9 @@ void AGrimVaultCharacter::StartDodge(const FVector& Target, bool bFromBuffer)
 	}
 	DodgeChainCount = bFromBuffer ? (DodgeChainCount + 1) : 1;
 	LastDodgeAlpha = 0.0f;
+	FootstepDistance = 0.0f;
 	bDodging = true;
+	GrimVaultAudio::PlayAtLocation(this, EGrimVaultSound::HeroRollDodge, GetActorLocation(), EGrimVaultAttenuation::Combat, 0.78f, 0.94f, 1.06f);
 }
 
 void AGrimVaultCharacter::FinishDodge(bool bApplyCooldown)
@@ -1196,6 +1239,10 @@ void AGrimVaultCharacter::PerformAttackHit()
 		Query.AddIgnoredActor(*It);
 	}
 
+	bool bHitAny = false;
+	bool bHitCrit = false;
+	FVector HitLoc = HeroLoc;
+
 	for (TActorIterator<AGrimVaultEnemy> It(World); It; ++It)
 	{
 		AGrimVaultEnemy* Enemy = *It;
@@ -1232,9 +1279,21 @@ void AGrimVaultCharacter::PerformAttackHit()
 
 		bool bCrit = false;
 		const float HitDamage = RollHitDamage(bCrit);
+		if (!bHitAny)
+		{
+			HitLoc = Enemy->GetActorLocation();
+			bHitAny = true;
+		}
+		bHitCrit |= bCrit;
 		Enemy->ApplyDamage(HitDamage, this, bCrit);
 		UE_LOG(LogTemp, Log, TEXT("Hero hit %s for %.1f damage%s (Life: %.1f / %.1f)"),
 			*Enemy->GetDisplayName().ToString(), HitDamage, bCrit ? TEXT(" (CRIT)") : TEXT(""), Enemy->GetHealth(), Enemy->GetMaxHealth());
+	}
+
+	if (bHitAny)
+	{
+		GrimVaultAudio::PlayAtLocation(this, EGrimVaultSound::HeroSwordHit, HitLoc, EGrimVaultAttenuation::Combat,
+			bHitCrit ? 1.0f : 0.85f, bHitCrit ? 1.04f : 0.94f, bHitCrit ? 1.12f : 1.04f);
 	}
 }
 
@@ -1255,6 +1314,7 @@ void AGrimVaultCharacter::PerformElementalStrikeHit()
 		Wave->Configure(this, Direction, BaseWaveDamage, ElementalStrikeRange, ElementalStrikeHalfAngle, ElementalStrikeDuration);
 		Wave->FinishSpawning(SpawnTransform);
 	}
+	GrimVaultAudio::Play2D(this, EGrimVaultSound::HeroElementalStrike, 0.85f, 0.96f, 1.04f);
 }
 
 void AGrimVaultCharacter::OnMontageBlendingOut(UAnimMontage* Montage, bool bInterrupted)
@@ -1303,8 +1363,9 @@ void AGrimVaultCharacter::NotifyControllerChanged()
 	Super::NotifyControllerChanged();
 
 	CreateInput();
-	if (const APlayerController* PlayerController = Cast<APlayerController>(GetController()))
+	if (APlayerController* PlayerController = Cast<APlayerController>(GetController()))
 	{
+		PlayerController->SetAudioListenerOverride(CameraArm, FVector::ZeroVector, FRotator::ZeroRotator);
 		if (UEnhancedInputLocalPlayerSubsystem* Subsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(PlayerController->GetLocalPlayer()))
 		{
 			Subsystem->AddMappingContext(InputContext, 0);

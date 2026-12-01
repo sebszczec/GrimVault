@@ -2,8 +2,10 @@
 
 #include "GrimVaultPit.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "GrimVaultAudio.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "NiagaraComponent.h"
@@ -78,6 +80,8 @@ void AGrimVaultPit::BeginPlay()
 {
 	Super::BeginPlay();
 	SetFloorHole();
+	PitAudio = GrimVaultAudio::SpawnLoopAttached(InnerLight, EGrimVaultSound::AmbPitLoop,
+		EGrimVaultAttenuation::PitAmbient, 0.65f, 6.0f);
 }
 
 void AGrimVaultPit::Tick(float DeltaSeconds)

@@ -2,11 +2,13 @@
 
 #include "GrimVaultTorch.h"
 
+#include "Components/AudioComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/MaterialBillboardComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "GrimVaultAudio.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
@@ -102,6 +104,13 @@ void AGrimVaultTorch::OnConstruction(const FTransform& Transform)
 	IntensityScale = Stream.FRandRange(0.85f, 1.15f);
 	TemperatureOffset = Stream.FRandRange(-120.0f, 120.0f);
 	Layout();
+}
+
+void AGrimVaultTorch::BeginPlay()
+{
+	Super::BeginPlay();
+	TorchAudio = GrimVaultAudio::SpawnLoopAttached(FlameAnchor, EGrimVaultSound::EnvTorchLoop,
+		EGrimVaultAttenuation::CloseAmbient, 0.9f, 5.5f);
 }
 
 void AGrimVaultTorch::Tick(float DeltaSeconds)
