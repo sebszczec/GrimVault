@@ -5,7 +5,11 @@ rem        package.bat Development               packages Development into Build
 rem        package.bat Shipping C:\Builds\Out    packages into a custom output directory
 
 setlocal
-set "UE=C:\Users\sebsz\Epic Games\UE_5.8\Engine"
+call "%~dp0find_ue.bat"
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
 set "PROJECT=%~dp0GrimVault\GrimVault.uproject"
 
 set "CONFIG=%~1"

@@ -24,3 +24,4 @@
 # Windows scripts keep CRLF
 *.bat text eol=crlf
 *.cmd text eol=crlf
+*.bat.example text eol=crlf

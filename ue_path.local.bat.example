@@ -1,0 +1,4 @@
+@echo off
+rem Copy this file to ue_path.local.bat (ignored by git) if find_ue.bat cannot locate your engine,
+rem or if you want a specific one. Point UE_ROOT at the folder that contains "Engine".
+set "UE_ROOT=D:\Epic Games\UE_5.8"

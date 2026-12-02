@@ -2,12 +2,16 @@
 
 #include "GrimVaultAudio.h"
 
+#include "AudioDevice.h"
+#include "AudioDeviceManager.h"
+#include "AudioThread.h"
 #include "Components/AudioComponent.h"
 #include "Components/SceneComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundAttenuation.h"
+#include "Sound/SoundClass.h"
 #include "Sound/SoundWave.h"
 #include "UObject/Package.h"
 #include "UObject/SoftObjectPath.h"
@@ -75,6 +79,56 @@ namespace
 		return Missing;
 	}
 
+	// Sound classes made in code, so the volume sliders need no assets. Rooted for the life of the process.
+	struct FVolumeClasses
+	{
+		USoundClass* Master = nullptr;
+		USoundClass* Music = nullptr;
+		USoundClass* Effects = nullptr;
+		float MasterVolume = 1.0f;
+		float MusicVolume = 1.0f;
+		float EffectsVolume = 1.0f;
+	};
+
+	FVolumeClasses& VolumeClasses()
+	{
+		static FVolumeClasses Classes;
+		return Classes;
+	}
+
+	USoundClass* NewVolumeClass(const TCHAR* Name)
+	{
+		USoundClass* Class = NewObject<USoundClass>(GetTransientPackage(),
+			MakeUniqueObjectName(GetTransientPackage(), USoundClass::StaticClass(), Name), RF_Transient);
+		Class->AddToRoot();
+		return Class;
+	}
+
+	/** Creates the classes once and (re-)registers them, which also covers audio devices made since the last call. */
+	FVolumeClasses& EnsureVolumeClasses()
+	{
+		FVolumeClasses& Classes = VolumeClasses();
+		if (!Classes.Master)
+		{
+			Classes.Master = NewVolumeClass(TEXT("SC_GrimVaultMaster"));
+			Classes.Music = NewVolumeClass(TEXT("SC_GrimVaultMusic"));
+			Classes.Effects = NewVolumeClass(TEXT("SC_GrimVaultEffects"));
+			Classes.Master->ChildClasses = { Classes.Music, Classes.Effects };
+			Classes.Music->ParentClass = Classes.Master;
+			Classes.Effects->ParentClass = Classes.Master;
+			Classes.Master->Properties.Volume = Classes.MasterVolume;
+			Classes.Music->Properties.Volume = Classes.MusicVolume;
+			Classes.Effects->Properties.Volume = Classes.EffectsVolume;
+		}
+		if (FAudioDeviceManager* Devices = FAudioDeviceManager::Get())
+		{
+			Devices->RegisterSoundClass(Classes.Music);
+			Devices->RegisterSoundClass(Classes.Effects);
+			Devices->RegisterSoundClass(Classes.Master);
+		}
+		return Classes;
+	}
+
 	TStrongObjectPtr<USoundAttenuation>& CachedAttenuationSlot(EGrimVaultAttenuation Preset)
 	{
 		static TStrongObjectPtr<USoundAttenuation> Presets[3];
@@ -103,6 +157,9 @@ namespace GrimVaultAudio
 		}
 		if (Wave)
 		{
+			const FVolumeClasses& Classes = EnsureVolumeClasses();
+			Wave->SoundClassObject = GetCategory(Sound) == EGrimVaultSoundCategory::Music ? Classes.Music : Classes.Effects;
+
 			switch (Sound)
 			{
 			case EGrimVaultSound::MusCathedralLoop:
@@ -249,5 +306,44 @@ namespace GrimVaultAudio
 			Comp->bIsUISound = true;
 		}
 		return Comp;
+	}
+
+	EGrimVaultSoundCategory GetCategory(EGrimVaultSound Sound)
+	{
+		return Sound == EGrimVaultSound::MusCathedralLoop ? EGrimVaultSoundCategory::Music : EGrimVaultSoundCategory::Effects;
+	}
+
+	void SetVolumes(float Master, float Music, float Effects)
+	{
+		FVolumeClasses& Classes = VolumeClasses();
+		Classes.MasterVolume = FMath::Clamp(Master, 0.0f, 1.0f);
+		Classes.MusicVolume = FMath::Clamp(Music, 0.0f, 1.0f);
+		Classes.EffectsVolume = FMath::Clamp(Effects, 0.0f, 1.0f);
+		EnsureVolumeClasses();
+		// The audio thread reads the class properties on every update.
+		FAudioThread::RunCommandOnAudioThread([Copy = Classes]()
+		{
+			Copy.Master->Properties.Volume = Copy.MasterVolume;
+			Copy.Music->Properties.Volume = Copy.MusicVolume;
+			Copy.Effects->Properties.Volume = Copy.EffectsVolume;
+		});
+	}
+
+	void LogEffectiveVolumes()
+	{
+		FAudioDevice* Device = GEngine ? GEngine->GetMainAudioDeviceRaw() : nullptr;
+		if (!Device)
+		{
+			UE_LOG(LogTemp, Log, TEXT("GrimVaultAudio: no audio device"));
+			return;
+		}
+		FAudioThread::RunCommandOnAudioThread([Device, Copy = EnsureVolumeClasses()]()
+		{
+			const FSoundClassProperties* Music = Device->GetSoundClassCurrentProperties(Copy.Music);
+			const FSoundClassProperties* Effects = Device->GetSoundClassCurrentProperties(Copy.Effects);
+			UE_LOG(LogTemp, Log, TEXT("GrimVaultAudio effective volumes: music=%.3f effects=%.3f (set: master=%.2f music=%.2f effects=%.2f)"),
+				Music ? Music->Volume : -1.0f, Effects ? Effects->Volume : -1.0f,
+				Copy.MasterVolume, Copy.MusicVolume, Copy.EffectsVolume);
+		});
 	}
 }

@@ -32,7 +32,8 @@ Sterowanie w stylu Diablo/ARPG (wszystkie akcje Enhanced Input tworzone w C++):
 | Unik (Roll Dodge) | **PPM (klik)** | Wykonuje fizyczny przewrót w kierunku `W/A/S/D` (bez klawisza: w stronę kursora) (`A_Warlord_Roll_Dodge_3`). Obsługiwany bezpośrednio w `InputKey` (`IE_Pressed` i `IE_DoubleClick`, działa także przy kursorze nad HUD). Natychmiast przerywa aktywny atak (*dodge-cancel*); klik PPM od `DodgeBufferStart = 0.05` kolejkuje 2. szybki unik bezpośrednio po pierwszym (`MaxChainedDodges = 2`). |
 | Zmiana broni | *(wyłączona pod 1/2/3)* | Bohater startuje z mieczem `DA_Sword_01`. Skróty klawiszowe `1/2/3` zmiany mieczy zostały wyłączone; metoda `EquipWeapon(int32)` pozostaje w C++ na potrzeby przyszłego systemu ekwipunku. |
 | Tryb latania | **F** | Przełącza kolizję i `MOVE_Flying` (`Q/E` góra/dół, `1500` / `4000 uu/s`). Przerywa aktywny unik; wrogowie ignorują gracza w trybie latania. |
-| Przebudowa lochu | **R** | Czyści wrogów, przebudowuje poziom z `.level.json`, ustawia gracza na starcie i spawnuje nowe jednostki. |
+| Przebudowa lochu | **R** (lub „Restart level” w menu pauzy) | Czyści wrogów, przebudowuje poziom z `.level.json`, ustawia gracza na starcie i spawnuje nowe jednostki. |
+| Menu pauzy | **Esc** (w edytorze, w Play, także **P**) | Pauzuje grę i otwiera `SGrimVaultPauseMenu` (sekcja 5). |
 
 ### Gamepad (układ Xbox)
 
@@ -48,6 +49,7 @@ Ostatnio użyte urządzenie decyduje o celowaniu: ruch/przycisk gamepada ukrywa 
 | Tryb latania / góra-dół | **Y** / **D-pad ←→** |
 | Zoom kamery | **D-pad ↑↓** |
 | Widok mapy | **Select (Back)** |
+| Menu pauzy (z niego także okno postaci) | **Start** |
 
 Animacja ruchu przy celowaniu prawą gałką (`AGrimVaultCharacter::IsGamepadAiming()`): gdy pad jest aktywny i prawa gałka jest wychylona, `FGrimVaultLocomotionNode` zamiast chodu/biegu miesza cztery klipy `A_Warlord_Strafe_Forward/Backward/Left/Right` (Meshy „Cautious Crouch Walk”) według kierunku ruchu względem patrzenia (wagi znormalizowane, płynne przejście `DirectionalAlpha`). Naturalne prędkości klipów: `StrafeForwardSpeed` / `StrafeBackwardSpeed` = `110 uu/s`. Przy myszce lub puszczonej prawej gałce zostaje zwykły chód/bieg (tył jako odtwarzanie wstecz).
 
@@ -191,7 +193,17 @@ Ważne zależności: atrybut ze sprzętu (np. `+3 STR` z rękawic) zwiększa te�
 - **Okno postaci** (`SGrimVaultCharacterWindow`, otwierane przez `AGrimVaultPlayerController::ToggleCharacterWindow`): dwie zakładki ze wspólnym panelem statystyk po prawej (`SGrimVaultStatsPanel`: atrybuty, obrażenia, krytyk, szybkość ataku, życie, mana, pancerz z redukcją, odporności na ogień, lód, błyskawice i truciznę, bonus prędkości ruchu; wartości odczytywane na żywo).
   - **Karta postaci (`C`):** poziom, nieprzydzielone punkty i przyciski `+` przy STR/DEX/MAG/VIT (`UGrimVaultStatsComponent::AllocatePoint`).
   - **Wyposażenie (`I`):** sloty Helm, Amulet, Chest, Gloves, Ring ×2, Boots oraz plecak 8×5 (`UGrimVaultInventoryComponent`); klik w plecaku zakłada przedmiot, klik w slocie zdejmuje go; tooltip pokazuje modyfikatory. Założony przedmiot zasila `SetModifiers("Gear_<slot>")`. Broń nadal pochodzi z `DA_Sword_*` (brak slotu broni).
-  - **Sterowanie:** `C` / `I` otwierają odpowiednią zakładkę, ten sam klawisz zamyka okno, `Tab` przełącza zakładki, `Esc` zamyka. Gamepad: `Start` otwiera/zamyka, `LB`/`RB` zmieniają zakładkę, D-pad/gałka nawigują, `A` wybiera, `B` zamyka. Podczas otwarcia wejście trafia do okna (jak w konsoli), gra nie jest pauzowana.
+  - **Sterowanie:** `C` / `I` otwierają odpowiednią zakładkę, ten sam klawisz zamyka okno, `Tab` przełącza zakładki, `Esc` zamyka. Gamepad: otwierane z menu pauzy („Character”), `LB`/`RB` zmieniają zakładkę, D-pad/gałka nawigują, `A` wybiera, `B` lub `Start` zamyka. Podczas otwarcia wejście trafia do okna (jak w konsoli). Otwarte przez `C`/`I` nie pauzuje gry; otwarte z menu pauzy zostawia ją spauzowaną i po zamknięciu wraca do menu.
+
+### Menu pauzy i ustawienia (`SGrimVaultPauseMenu`)
+- **Otwieranie:** `Esc` / `Start` (w edytorze też `P`, bo `Esc` kończy Play). Nawigacja: góra/dół wybiera wiersz, lewo/prawo zmienia wartość, `Enter`/`A` zatwierdza, `Esc`/`B` cofa o poziom, `Start` wznawia grę. Działa na ekranie śmierci.
+- **Główne pozycje:** Resume, Character, Graphics, Audio, Controls, Gameplay & HUD, Restart level (jak `R`: poziom, XP i ekwipunek zostają), Quit game. Restart i wyjście wymagają potwierdzenia.
+- **Graphics:** tryb okna i rozdzielczość (przycisk „Apply display changes”; bez potwierdzenia w 15 s wracają poprzednie), VSync, limit FPS, preset jakości i osobne grupy skalowalności, skala renderowania TSR (Auto lub 50–100%), sprzętowy ray tracing Lumen, motion blur, ziarno filmowe, jasność (przesunięcie ekspozycji), reset ustawień obrazu. W Play w edytorze tryb okna i rozdzielczość są wyłączone.
+- **Audio:** głośność ogólna, muzyka, efekty (ambient i dźwięki UI to efekty). Klasy dźwięku powstają w C++ (`GrimVaultAudio`).
+- **Controls:** podgląd klawiszy i przycisków pada (bez zmiany przypisań).
+- **Gameplay & HUD:** licznik FPS, liczby obrażeń, paski życia wrogów, minimapa, liczby na kulach.
+- **Zapis:** `UGrimVaultGameUserSettings` w `GameUserSettings.ini` (sekcja `[/Script/GrimVault.GrimVaultGameUserSettings]`), przy wyjściu ze strony i zamknięciu menu.
+- **Test (nie w Shipping):** `-PauseMenuShot=Root,Graphics,Audio,Key=Gamepad_Special_Right,...` otwiera strony (zrzuty w `Saved/PauseMenuShots`) lub wciska klawisze, loguje stan i zamyka grę.
 
 ---
 

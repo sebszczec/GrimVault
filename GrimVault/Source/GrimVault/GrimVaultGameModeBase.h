@@ -9,6 +9,7 @@
 class ADungeonLevelActor;
 class AGrimVaultEnemy;
 class APlayerStart;
+class APostProcessVolume;
 class UAudioComponent;
 
 /**
@@ -29,6 +30,9 @@ public:
 
 	/** Re-reads the level and mapping files, rebuilds the dungeon and moves the player back to the start. */
 	void RebuildDungeon(APawn* Player);
+
+	/** Applies the player's picture options (brightness, film grain, motion blur) to the dungeon's post process. */
+	void ApplyUserVideoSettings();
 
 	const ADungeonLevelActor* GetDungeon() const { return Dungeon; }
 	const TArray<TObjectPtr<AGrimVaultEnemy>>& GetEnemies() const { return SpawnedEnemies; }
@@ -136,6 +140,10 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<APlayerStart> Start;
+
+	/** The unbound volume ApplyLighting writes to. */
+	UPROPERTY(Transient)
+	TObjectPtr<APostProcessVolume> LightingVolume;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AGrimVaultEnemy>> SpawnedEnemies;

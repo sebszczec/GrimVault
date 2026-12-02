@@ -4,7 +4,11 @@ rem Usage: rebuild.bat            build, then open the editor
 rem        rebuild.bat nolaunch   build only
 
 setlocal
-set "UE=C:\Users\sebsz\Epic Games\UE_5.8\Engine"
+call "%~dp0find_ue.bat"
+if errorlevel 1 (
+    pause
+    exit /b 1
+)
 set "PROJECT=%~dp0GrimVault\GrimVault.uproject"
 
 tasklist /FI "IMAGENAME eq UnrealEditor.exe" | find /I "UnrealEditor.exe" >nul

@@ -16,6 +16,7 @@
 #include "GrimVaultCharacter.h"
 #include "GrimVaultEnemy.h"
 #include "GrimVaultEnemyAIComponent.h"
+#include "GrimVaultGameUserSettings.h"
 #include "GrimVaultPit.h"
 #include "GrimVaultPlayerController.h"
 #include "GrimVaultStatsComponent.h"
@@ -176,9 +177,24 @@ void AGrimVaultHUD::DrawHUD()
 		return;
 	}
 	const float Scale = Canvas->ClipY / 1080.0f;
-	DrawEnemyHealthBars(Scale);
-	DrawDamageNumbers(Scale);
-	DrawFps(Scale);
+	const UGrimVaultGameUserSettings* User = UGrimVaultGameUserSettings::Get();
+	if (!User || User->bShowEnemyHealthBars)
+	{
+		DrawEnemyHealthBars(Scale);
+	}
+	if (!User || User->bShowDamageNumbers)
+	{
+		DrawDamageNumbers(Scale);
+	}
+	else
+	{
+		DamageNumbers.Reset();
+	}
+	if (!User || User->bShowFps)
+	{
+		DrawFps(Scale);
+	}
+	// Also when hidden: it keeps track of the explored cells.
 	DrawMinimap(Scale);
 	DrawActionBar(Scale);
 	DrawExperienceBar(Scale);
@@ -213,7 +229,7 @@ void AGrimVaultHUD::DrawDeathOverlay(float Scale)
 
 	if (UFont* SubFont = GEngine ? GEngine->GetMediumFont() : nullptr)
 	{
-		const FString Hint = TEXT("Press R to restart");
+		const FString Hint = TEXT("Press R to restart  -  Esc / Start for menu");
 		const float HintScale = FMath::Max(1.0f, Scale * 1.25f);
 		float HW = 0.0f;
 		float HH = 0.0f;
@@ -554,7 +570,9 @@ void AGrimVaultHUD::DrawActionBar(float Scale)
 	DrawTextureTile(Canvas, ManaOrbFrameTex, L.ManaCenter - HalfFrame, FrameSizeVec);
 
 	// 3. Always-on HP and Mana numeric readouts over the lower portion of each orb
-	if (UFont* OrbFont = GEngine ? GEngine->GetMediumFont() : nullptr)
+	const UGrimVaultGameUserSettings* User = UGrimVaultGameUserSettings::Get();
+	UFont* OrbFont = GEngine && (!User || User->bShowOrbNumbers) ? GEngine->GetMediumFont() : nullptr;
+	if (OrbFont)
 	{
 		const float NumScale = FMath::Max(0.9f, L.Scale);
 		auto DrawOrbNumber = [&](const FVector2D& OrbCenter, float Cur, float Max)
@@ -921,6 +939,12 @@ void AGrimVaultHUD::DrawMinimap(float Scale)
 				}
 			}
 		}
+	}
+
+	const UGrimVaultGameUserSettings* User = UGrimVaultGameUserSettings::Get();
+	if (User && !User->bShowMinimap)
+	{
+		return;
 	}
 
 	// Panel in the top-right corner; the level is scaled to fit it, keeping its shape, and centred.

@@ -102,18 +102,8 @@ void UGrimVaultConsole::Close()
 			}
 		}
 
-		// Opened over the character window: hand the input back to it.
-		if (Owner->IsCharacterWindowOpen())
-		{
-			Owner->FocusCharacterWindow();
-			return;
-		}
-
-		// Same input mode as AGrimVaultPlayerController::BeginPlay.
-		FInputModeGameAndUI InputMode;
-		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockInFullscreen);
-		InputMode.SetHideCursorDuringCapture(false);
-		Owner->SetInputMode(InputMode);
+		// Back to whatever the console was opened over.
+		Owner->RestoreInputFocus();
 	}
 }
 

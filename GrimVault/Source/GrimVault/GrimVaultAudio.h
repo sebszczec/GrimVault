@@ -44,6 +44,13 @@ enum class EGrimVaultSound : uint8
 	UIEquip,
 };
 
+/** The volume slider a sound belongs to; the master slider scales both. */
+enum class EGrimVaultSoundCategory : uint8
+{
+	Music,
+	Effects,
+};
+
 enum class EGrimVaultAttenuation : uint8
 {
 	Combat,
@@ -64,4 +71,11 @@ namespace GrimVaultAudio
 	UAudioComponent* SpawnLoopAttached(USceneComponent* AttachTo, EGrimVaultSound Sound,
 		EGrimVaultAttenuation Attenuation, float Volume = 1.0f, float RandomStartMax = 0.0f);
 	UAudioComponent* SpawnLoop2D(const UObject* WorldContext, EGrimVaultSound Sound, float Volume = 1.0f);
+
+	/** Ambience and UI sounds count as effects. */
+	EGrimVaultSoundCategory GetCategory(EGrimVaultSound Sound);
+	/** The player's volume settings (0..1). Loops already playing follow at once. */
+	void SetVolumes(float Master, float Music, float Effects);
+	/** Logs the volumes the audio device is really using (debug). */
+	void LogEffectiveVolumes();
 }

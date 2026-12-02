@@ -3,6 +3,8 @@
 
 #include "GrimVaultGameModeBase.h"
 
+#include "GrimVaultGameUserSettings.h"
+
 #include "Components/AudioComponent.h"
 #include "Components/DecalComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -61,6 +63,8 @@ namespace
 	// and only the torches are warm. Saturation is pulled down to mute the amber pools.
 	const FLinearColor AmbientColor(0.42f, 0.52f, 0.85f);
 	constexpr float Saturation = 0.85f;
+	// Fine grain against banding in the dark gradients; the player can turn it off.
+	constexpr float FilmGrainStrength = 0.1f;
 }
 
 AGrimVaultGameModeBase::AGrimVaultGameModeBase()
@@ -618,5 +622,23 @@ void AGrimVaultGameModeBase::ApplyLighting()
 	Settings.bOverride_BloomIntensity = true;
 	Settings.BloomIntensity = 0.24f;
 	Settings.bOverride_FilmGrainIntensity = true;
-	Settings.FilmGrainIntensity = 0.1f;
+	Settings.FilmGrainIntensity = FilmGrainStrength;
+
+	LightingVolume = PostProcess;
+	ApplyUserVideoSettings();
+}
+
+void AGrimVaultGameModeBase::ApplyUserVideoSettings()
+{
+	const UGrimVaultGameUserSettings* User = UGrimVaultGameUserSettings::Get();
+	if (!User || !LightingVolume)
+	{
+		return;
+	}
+	FPostProcessSettings& Settings = LightingVolume->Settings;
+	Settings.AutoExposureBias = ExposureBias + User->BrightnessOffset;
+	Settings.FilmGrainIntensity = User->bFilmGrain ? FilmGrainStrength : 0.0f;
+	// On leaves the engine's own amount; only "off" needs an override.
+	Settings.bOverride_MotionBlurAmount = !User->bMotionBlur;
+	Settings.MotionBlurAmount = 0.0f;
 }
