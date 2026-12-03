@@ -25,13 +25,13 @@
 namespace
 {
 	constexpr float PanelWidth = 760.0f;
-	constexpr float PanelHeight = 660.0f;
+	constexpr float MenuPanelHeight = 660.0f;
 	constexpr float DisplayConfirmSeconds = 15.0f;
 	constexpr float VolumeStep = 0.05f;
-	constexpr float GamepadActivityThreshold = 0.35f;
+	constexpr float MenuGamepadActivityThreshold = 0.35f;
 
-	const FLinearColor HeaderColor(0.95f, 0.78f, 0.35f);
-	const FLinearColor DimColor(0.6f, 0.6f, 0.6f);
+	const FLinearColor MenuHeaderColor(0.95f, 0.78f, 0.35f);
+	const FLinearColor MenuDimColor(0.6f, 0.6f, 0.6f);
 
 	const float FrameLimits[] = { 0.0f, 30.0f, 60.0f, 120.0f, 144.0f, 164.0f, 165.0f, 240.0f };
 
@@ -87,7 +87,7 @@ void SGrimVaultPauseMenu::Construct(const FArguments& InArgs)
 			[
 				SNew(SBox)
 				.WidthOverride(PanelWidth)
-				.HeightOverride(PanelHeight)
+				.HeightOverride(MenuPanelHeight)
 				[
 					SNew(SBorder)
 					.BorderImage(FAppStyle::GetBrush("WhiteBrush"))
@@ -99,7 +99,7 @@ void SGrimVaultPauseMenu::Construct(const FArguments& InArgs)
 						[
 							SNew(STextBlock)
 							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 22))
-							.ColorAndOpacity(FSlateColor(HeaderColor))
+							.ColorAndOpacity(FSlateColor(MenuHeaderColor))
 							.Text_Lambda([this]()
 							{
 								switch (Page)
@@ -119,7 +119,7 @@ void SGrimVaultPauseMenu::Construct(const FArguments& InArgs)
 						+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0.0f, 12.0f, 0.0f, 0.0f)
 						[
 							SNew(STextBlock)
-							.ColorAndOpacity(FSlateColor(DimColor))
+							.ColorAndOpacity(FSlateColor(MenuDimColor))
 							.Text_Lambda([this]()
 							{
 								const AGrimVaultPlayerController* Owner = Controller.Get();
@@ -353,7 +353,7 @@ FReply SGrimVaultPauseMenu::OnMouseButtonDown(const FGeometry& MyGeometry, const
 FReply SGrimVaultPauseMenu::OnAnalogValueChanged(const FGeometry& MyGeometry, const FAnalogInputEvent& InAnalogEvent)
 {
 	AGrimVaultPlayerController* Owner = Controller.Get();
-	if (Owner && FMath::Abs(InAnalogEvent.GetAnalogValue()) > GamepadActivityThreshold)
+	if (Owner && FMath::Abs(InAnalogEvent.GetAnalogValue()) > MenuGamepadActivityThreshold)
 	{
 		Owner->NotifyInputDevice(true);
 	}
@@ -444,7 +444,7 @@ void SGrimVaultPauseMenu::AddHeading(const TCHAR* Text)
 		SNew(STextBlock)
 		.Text(FText::FromString(Text))
 		.Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
-		.ColorAndOpacity(FSlateColor(HeaderColor))
+		.ColorAndOpacity(FSlateColor(MenuHeaderColor))
 	];
 }
 

@@ -29,7 +29,7 @@ void SGrimVaultMenuRow::Construct(const FArguments& InArgs)
 	const bool bHasValue = InArgs._Value.IsBound() || !InArgs._Value.Get(FText::GetEmpty()).IsEmpty();
 	const FSlateFontInfo Font = FCoreStyle::GetDefaultFontStyle("Regular", 13);
 
-	const auto TextColor = [this]()
+	const auto RowTextColor = [this]()
 	{
 		return FSlateColor(HasKeyboardFocus() ? FLinearColor::White : FLinearColor(0.72f, 0.72f, 0.72f));
 	};
@@ -40,7 +40,7 @@ void SGrimVaultMenuRow::Construct(const FArguments& InArgs)
 		.VAlign(VAlign_Center)
 		.HAlign(bHasValue ? HAlign_Left : HAlign_Center)
 		[
-			SNew(STextBlock).Text(InArgs._Label).Font(Font).ColorAndOpacity_Lambda(TextColor)
+			SNew(STextBlock).Text(InArgs._Label).Font(Font).ColorAndOpacity_Lambda(RowTextColor)
 		];
 
 	if (bStepper)
@@ -52,7 +52,7 @@ void SGrimVaultMenuRow::Construct(const FArguments& InArgs)
 		TSharedRef<SVerticalBox> ValueBox = SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)
 			[
-				SNew(STextBlock).Text(InArgs._Value).Font(Font).ColorAndOpacity_Lambda(TextColor)
+				SNew(STextBlock).Text(InArgs._Value).Font(Font).ColorAndOpacity_Lambda(RowTextColor)
 			];
 		if (InArgs._Fraction)
 		{
@@ -79,7 +79,7 @@ void SGrimVaultMenuRow::Construct(const FArguments& InArgs)
 		[
 			SNew(SBox).WidthOverride(ValueWidth).HAlign(HAlign_Center)
 			[
-				SNew(STextBlock).Text(InArgs._SecondValue).Font(Font).ColorAndOpacity_Lambda(TextColor)
+				SNew(STextBlock).Text(InArgs._SecondValue).Font(Font).ColorAndOpacity_Lambda(RowTextColor)
 			]
 		];
 	}
